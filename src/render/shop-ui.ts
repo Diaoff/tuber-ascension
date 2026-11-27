@@ -1,0 +1,497 @@
+import { TAU } from "../core/util";
+import type { World } from "../game/world";
+import type { ShopGood } from "../types";
+
+const FONT = '"PingFang SC","Noto Sans SC","Hiragino Sans GB",sans-serif';
+
+const TIER_COLOR: Record<number, string> = {
+  1: "#cfc8b6",
+  2: "#7cc47f",
+  3: "#6fb3e0",
+  4: "#b58ce0",
+  5: "#e2c069",
+};
+
+const TIER_NAME: Record<number, string> = {
+  1: "凡品",
+  2: "灵品",
+  3: "宝品",
+  4: "仙品",
+  5: "道品",
+};
+
+const STAT_NAME: Record<string, string> = {
+  maxHp: "气血",
+  regen: "回春",
+  lifesteal: "噬灵",
+  damage: "术威",
+  damagePct: "术威%",
+  armor: "罡气",
+  dodge: "遁光",
+  speed: "移速",
+  speedPct: "移速%",
+  attackSpeed: "疾手",
+  crit: "破妄",
+  luck: "气运",
+  pickup: "采灵",
+  range: "器长",
+  slots: "灵窍",
+  harvesting: "采灵",
+  materialDropPct: "灵石%",
+  materialPct: "灵石%",
+  melee: "近战",
+  elemental: "五行",
+  rangePct: "器长%",
+  slowOnHitPct: "寒滞%",
+  thunderOnHit: "雷击",
+  thunderDamagePct: "雷伤%",
+  revive: "还魂",
+  damageToShieldPct: "护体%",
+  shieldDuration: "护体时长",
+  everyNthHit: "连击",
+  healOnKillPct: "击杀回春%",
+  knockbackBonusPct: "击退%",
+  knockedDamageBonusPct: "追伤%",
+  afterimageOnDodge: "遁影",
+  tauntDuration: "引仇",
+  autoTurretPerWave: "灵阵",
+  turretPowerPct: "阵威%",
+  shopSlots: "货位",
+  shopGuaranteeTier: "保底品阶",
+  curse: "业障",
+};
+
+const KIND_NAME: Record<string, string> = {
+  weapon: "法宝",
+  pill: "丹药",
+  material: "灵材",
+  daoMark: "道纹",
+  accessory: "配饰",
+};
+
+const AREA_TOP = 120;
+const CARD_H = 330;
+const MAX_TOTAL_W = 1110;
+const GAP = 18;
+
+export const REROLL_BTN = { x: 372, y: 588, w: 208, h: 58 };
+export const CONTINUE_BTN = { x: 700, y: 588, w: 208, h: 58 };
+
+function cardWidths(n: number): { w: number; startX: number } {
+  if (n <= 0) return { w: 0, startX: 640 };
+  const w = Math.min(250, (MAX_TOTAL_W - GAP * (n - 1)) / n);
+  const total = n * w + GAP * (n - 1);
+  return { w, startX: (1280 - total) / 2 };
+}
+
+export function cardRect(
+  index: number,
+  count: number,
+): { x: number; y: number; w: number; h: number } {
+  const { w, startX } = cardWidths(count);
+  return { x: startX + index * (w + GAP), y: AREA_TOP, w, h: CARD_H };
+}
+
+export type ShopHit =
+  | { type: "buy"; index: number }
+  | { type: "lock"; index: number }
+  | { type: "reroll" }
+  | { type: "continue" };
+
+function inside(r: { x: number; y: number; w: number; h: number }, x: number, y: number): boolean {
+  return x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
+}
+
+export function hitTest(w: World, x: number, y: number): ShopHit | null {
+  if (w.phase !== "shop") return null;
+
+  if (inside(REROLL_BTN, x, y)) return { type: "reroll" };
+  if (inside(CONTINUE_BTN, x, y)) return { type: "continue" };
+
+  const n = w.shop.slots.length;
+  for (let i = 0; i < n; i++) {
+    const r = cardRect(i, n);
+    if (!inside(r, x, y)) continue;
+    const good = w.shop.slots[i];
+    if (!good) return null;
+    // 右上角压货按钮
+    const lockBox = { x: r.x + r.w - 56, y: r.y + 10, w: 46, h: 26 };
+    if (inside(lockBox, x, y)) return { type: "lock", index: i };
+    return { type: "buy", index: i };
+  }
+  return null;
+}
+
+function wrap(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  maxWidth: number,
+  maxLines: number,
+): string[] {
+  const lines: string[] = [];
+  let line = "";
+  for (const ch of text) {
+    const next = line + ch;
+    if (ctx.measureText(next).width > maxWidth && line) {
+      lines.push(line);
+      line = ch;
+      if (lines.length >= maxLines) break;
+    } else {
+      line = next;
+    }
+  }
+  if (line && lines.length < maxLines) lines.push(line);
+  if (lines.length === maxLines) {
+    const last = lines[maxLines - 1];
+    if (ctx.measureText(last).width > maxWidth - 14) {
+      lines[maxLines - 1] = last.slice(0, Math.max(1, last.length - 2)) + "…";
+    }
+  }
+  return lines;
+}
+
+function roundRect(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number,
+): void {
+  const rr = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + rr, y);
+  ctx.arcTo(x + w, y, x + w, y + h, rr);
+  ctx.arcTo(x + w, y + h, x, y + h, rr);
+  ctx.arcTo(x, y + h, x, y, rr);
+  ctx.arcTo(x, y, x + w, y, rr);
+  ctx.closePath();
+}
+
+export function drawShop(
+  ctx: CanvasRenderingContext2D,
+  w: World,
+  time: number,
+  pointer: { x: number; y: number } | null,
+): void {
+  // 背幕
+  ctx.fillStyle = "rgba(8,10,13,0.86)";
+  ctx.fillRect(0, 0, 1280, 720);
+
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+
+  // 标题
+  ctx.font = `300 42px ${FONT}`;
+  ctx.fillStyle = "rgba(232,226,214,0.92)";
+  ctx.fillText("坊 市", 640, 56);
+
+  ctx.font = `500 14px ${FONT}`;
+  ctx.fillStyle = "rgba(232,226,214,0.45)";
+  ctx.fillText(`第 ${w.wave} 劫已渡　·　货随缘来，钱随命去`, 640, 92);
+
+  // 气血（买丹药时要看得见）
+  ctx.textAlign = "right";
+  ctx.font = `600 15px ${FONT}`;
+  const hpRatio = w.player.hp / w.player.maxHp;
+  ctx.fillStyle = hpRatio > 0.5 ? "rgba(214,126,116,0.95)" : "rgba(232,120,106,1)";
+  ctx.fillText(`气血 ${Math.ceil(w.player.hp)} / ${Math.round(w.player.maxHp)}`, 1236, 56);
+  ctx.textAlign = "center";
+
+  const n = w.shop.slots.length;
+  for (let i = 0; i < n; i++) {
+    drawCard(ctx, w, i, n, time, pointer);
+  }
+
+  drawButtons(ctx, w, pointer);
+  drawFooter(ctx, w, time);
+}
+
+function drawCard(
+  ctx: CanvasRenderingContext2D,
+  w: World,
+  index: number,
+  count: number,
+  time: number,
+  pointer: { x: number; y: number } | null,
+): void {
+  const r = cardRect(index, count);
+  const good = w.shop.slots[index];
+  const hovered =
+    pointer !== null &&
+    pointer.x >= r.x &&
+    pointer.x <= r.x + r.w &&
+    pointer.y >= r.y &&
+    pointer.y <= r.y + r.h &&
+    good !== null;
+
+  if (!good) {
+    ctx.save();
+    ctx.strokeStyle = "rgba(232,226,214,0.12)";
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([6, 6]);
+    roundRect(ctx, r.x, r.y, r.w, r.h, 12);
+    ctx.stroke();
+    ctx.fillStyle = "rgba(232,226,214,0.22)";
+    ctx.font = `400 16px ${FONT}`;
+    ctx.textAlign = "center";
+    ctx.fillText("已 售 罄", r.x + r.w / 2, r.y + r.h / 2);
+    ctx.restore();
+    return;
+  }
+
+  const color = TIER_COLOR[good.tier] ?? "#ccc";
+  const affordable = w.material >= good.price;
+
+  // 卡片底
+  ctx.save();
+  ctx.fillStyle = hovered ? "rgba(38,46,54,0.98)" : "rgba(28,34,41,0.96)";
+  roundRect(ctx, r.x, r.y, r.w, r.h, 12);
+  ctx.fill();
+
+  ctx.strokeStyle = color;
+  ctx.globalAlpha = hovered ? 0.85 : 0.45;
+  ctx.lineWidth = hovered ? 2.5 : 1.5;
+  roundRect(ctx, r.x, r.y, r.w, r.h, 12);
+  ctx.stroke();
+  ctx.globalAlpha = 1;
+
+  // 顶部品阶条
+  ctx.fillStyle = color;
+  ctx.globalAlpha = 0.16;
+  roundRect(ctx, r.x + 1, r.y + 1, r.w - 2, 34, 11);
+  ctx.fill();
+  ctx.globalAlpha = 1;
+
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+  ctx.font = `600 12px ${FONT}`;
+  ctx.fillStyle = color;
+  ctx.fillText(`${TIER_NAME[good.tier] ?? ""}　${KIND_NAME[good.kind] ?? ""}`, r.x + 14, r.y + 18);
+
+  // 占用灵窍标记（左对齐到压货按钮左侧，避免重叠）
+  if (good.kind === "weapon" && good.slots) {
+    ctx.textAlign = "right";
+    ctx.font = `500 11px ${FONT}`;
+    ctx.fillStyle = "rgba(232,226,214,0.55)";
+    ctx.fillText(`占 ${good.slots} 窍`, r.x + r.w - 62, r.y + 18);
+    ctx.textAlign = "left";
+  }
+
+  // 压货按钮
+  const lockBox = { x: r.x + r.w - 56, y: r.y + 10, w: 46, h: 26 };
+  const locked = w.shop.locked[index];
+  ctx.textAlign = "center";
+  ctx.font = `500 12px ${FONT}`;
+  ctx.fillStyle = locked ? "rgba(200,162,74,0.95)" : "rgba(232,226,214,0.45)";
+  roundRect(ctx, lockBox.x, lockBox.y, lockBox.w, lockBox.h, 5);
+  if (locked) {
+    ctx.strokeStyle = "rgba(200,162,74,0.8)";
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+  }
+  ctx.fillStyle = locked ? "rgba(226,192,105,1)" : "rgba(232,226,214,0.5)";
+  ctx.fillText(locked ? "已压" : "压货", lockBox.x + lockBox.w / 2, lockBox.y + 13);
+
+  // 名称
+  ctx.textAlign = "left";
+  ctx.font = `700 24px ${FONT}`;
+  ctx.fillStyle = "rgba(240,236,226,0.96)";
+  ctx.fillText(good.name, r.x + 14, r.y + 68);
+
+  // 描述
+  ctx.font = `400 13px ${FONT}`;
+  ctx.fillStyle = "rgba(232,226,214,0.6)";
+  const lines = wrap(ctx, good.desc, r.w - 28, 3);
+  let ly = r.y + 106;
+  for (const line of lines) {
+    ctx.fillText(line, r.x + 14, ly);
+    ly += 20;
+  }
+
+  // 数值区块（法宝给战斗数值，丹药灵材给功效条目）
+  const bx = r.x + 14;
+  const by = r.y + 172;
+  ctx.fillStyle = "rgba(232,226,214,0.08)";
+  roundRect(ctx, bx, by, r.w - 28, 4, 2);
+  ctx.fill();
+
+  let ny = by + 24;
+  ctx.font = `500 12px ${FONT}`;
+
+  if (good.weapon) {
+    const wd = good.weapon;
+    const dps = wd.damage / wd.cooldown;
+    const rows: [string, string][] = [
+      ["伤害", String(wd.damage)],
+      ["冷却", `${wd.cooldown}s`],
+      ["射程", String(wd.range)],
+      ["均伤", `${dps.toFixed(1)} /s`],
+    ];
+    for (let i = 0; i < rows.length; i++) {
+      const col = i % 2;
+      const row = Math.floor(i / 2);
+      const cx2 = bx + col * ((r.w - 28) / 2);
+      ctx.textAlign = "left";
+      ctx.fillStyle = "rgba(232,226,214,0.4)";
+      ctx.fillText(rows[i][0], cx2, ny + row * 22);
+      ctx.textAlign = "left";
+      ctx.fillStyle = "rgba(150,205,225,0.9)";
+      ctx.fillText(rows[i][1], cx2 + 40, ny + row * 22);
+    }
+  } else if (good.effect) {
+    const entries = Object.entries(good.effect).slice(0, 5);
+    for (const [k, v] of entries) {
+      const label = STAT_NAME[k] ?? k;
+      ctx.textAlign = "left";
+      ctx.fillStyle = "rgba(232,226,214,0.45)";
+      ctx.fillText(label, bx, ny);
+      ctx.textAlign = "right";
+      ctx.fillStyle = v >= 0 ? "rgba(126,214,176,0.95)" : "rgba(214,126,116,0.95)";
+      ctx.fillText(v >= 0 ? `+${v}` : String(v), bx + (r.w - 28), ny);
+      ny += 20;
+    }
+  }
+
+  // 价格
+  const py = r.y + r.h - 46;
+  ctx.save();
+  ctx.translate(r.x + 24, py);
+  ctx.rotate(Math.PI / 4);
+  ctx.fillStyle = affordable ? "#59c2a8" : "#8a5a55";
+  ctx.fillRect(-5, -5, 10, 10);
+  ctx.restore();
+
+  ctx.textAlign = "left";
+  ctx.font = `700 22px ${FONT}`;
+  ctx.fillStyle = affordable ? "#59c2a8" : "#d0766a";
+  ctx.fillText(String(good.price), r.x + 42, py);
+
+  ctx.textAlign = "right";
+  ctx.font = `500 13px ${FONT}`;
+  if (!affordable) {
+    ctx.fillStyle = "rgba(208,118,106,0.85)";
+    ctx.fillText("灵石不足", r.x + r.w - 14, py);
+  } else {
+    ctx.fillStyle = hovered ? "rgba(232,226,214,0.9)" : "rgba(232,226,214,0.35)";
+    ctx.fillText(hovered ? "点击购得" : "购入", r.x + r.w - 14, py);
+  }
+
+  // 购买后短暂高亮的提示留给 footer
+  ctx.restore();
+  void time;
+}
+
+function drawButtons(
+  ctx: CanvasRenderingContext2D,
+  w: World,
+  pointer: { x: number; y: number } | null,
+): void {
+  const hover = (b: { x: number; y: number; w: number; h: number }) =>
+    pointer !== null &&
+    pointer.x >= b.x &&
+    pointer.x <= b.x + b.w &&
+    pointer.y >= b.y &&
+    pointer.y <= b.y + b.h;
+
+  // 换货
+  const rb = REROLL_BTN;
+  const canRoll = w.material >= w.shop.rerollCost;
+  ctx.save();
+  ctx.fillStyle = hover(rb) && canRoll ? "rgba(60,72,84,0.98)" : "rgba(34,42,50,0.95)";
+  roundRect(ctx, rb.x, rb.y, rb.w, rb.h, 10);
+  ctx.fill();
+  ctx.strokeStyle = canRoll ? "rgba(232,226,214,0.35)" : "rgba(232,226,214,0.12)";
+  ctx.lineWidth = 1.4;
+  ctx.stroke();
+
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.font = `600 17px ${FONT}`;
+  ctx.fillStyle = canRoll ? "rgba(238,234,224,0.95)" : "rgba(238,234,224,0.35)";
+  ctx.fillText(`换 货　${w.shop.rerollCost} 灵石`, rb.x + rb.w / 2, rb.y + rb.h / 2);
+  ctx.restore();
+
+  // 继续
+  const cb = CONTINUE_BTN;
+  ctx.save();
+  const g = ctx.createLinearGradient(cb.x, cb.y, cb.x, cb.y + cb.h);
+  g.addColorStop(0, hover(cb) ? "#2f6f62" : "#27594f");
+  g.addColorStop(1, hover(cb) ? "#24564c" : "#1d443c");
+  ctx.fillStyle = g;
+  roundRect(ctx, cb.x, cb.y, cb.w, cb.h, 10);
+  ctx.fill();
+  ctx.strokeStyle = "rgba(89,194,168,0.55)";
+  ctx.lineWidth = 1.6;
+  ctx.stroke();
+
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.font = `600 17px ${FONT}`;
+  ctx.fillStyle = "rgba(226,240,235,0.95)";
+  ctx.fillText(`赴下一劫 →`, cb.x + cb.w / 2, cb.y + cb.h / 2);
+  ctx.restore();
+}
+
+function drawFooter(ctx: CanvasRenderingContext2D, w: World, time: number): void {
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+  ctx.font = `500 14px ${FONT}`;
+  ctx.fillStyle = "rgba(232,226,214,0.55)";
+  ctx.fillText(`灵窍　${w.usedSlots} / ${w.slotLimit}`, 44, 640);
+
+  // 灵窍小格
+  const filledSlots = new Set<number>();
+  let cursor = 0;
+  for (const inst of w.weapons) {
+    for (let k = 0; k < inst.def.slots; k++) filledSlots.add(cursor + k);
+    cursor += inst.def.slots;
+  }
+  for (let i = 0; i < Math.min(w.slotLimit, 12); i++) {
+    const usedBy = filledSlots.has(i);
+    ctx.save();
+    ctx.translate(130 + i * 18, 640);
+    ctx.rotate(Math.PI / 4);
+    ctx.fillStyle = usedBy ? "rgba(89,194,168,0.85)" : "rgba(232,226,214,0.14)";
+    ctx.fillRect(-5, -5, 10, 10);
+    ctx.restore();
+  }
+
+  // 灵石
+  ctx.textAlign = "right";
+  ctx.font = `700 18px ${FONT}`;
+  ctx.fillStyle = "rgba(89,194,168,0.95)";
+  ctx.fillText(`${w.material}`, 1236, 640);
+  ctx.save();
+  ctx.translate(1204, 640);
+  ctx.rotate(Math.PI / 4);
+  ctx.fillStyle = "#59c2a8";
+  ctx.fillRect(-6, -6, 12, 12);
+  ctx.restore();
+  ctx.textAlign = "right";
+  ctx.font = `500 12px ${FONT}`;
+  ctx.fillStyle = "rgba(232,226,214,0.45)";
+  ctx.fillText("灵石", 1188, 640);
+
+  // 提示
+  if (w.shopTipTimer > 0) {
+    const a = Math.min(1, w.shopTipTimer / 0.4);
+    ctx.save();
+    ctx.globalAlpha = a;
+    ctx.textAlign = "center";
+    ctx.font = `600 15px ${FONT}`;
+    ctx.fillStyle = "rgba(226,192,105,0.95)";
+    ctx.fillText(w.shopTip, 640, 566);
+    ctx.restore();
+  }
+
+  // 呼吸提示
+  const pulse = 0.45 + Math.sin(time * 2.2) * 0.15;
+  ctx.globalAlpha = pulse;
+  ctx.textAlign = "center";
+  ctx.font = `400 12px ${FONT}`;
+  ctx.fillStyle = "rgba(232,226,214,0.5)";
+  ctx.fillText("门票已付，去留自便", 640, 686);
+  ctx.globalAlpha = 1;
+  void TAU;
+}

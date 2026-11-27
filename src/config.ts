@@ -1,0 +1,104 @@
+import balanceJson from "./data/balance.json";
+import weaponsJson from "./data/weapons.json";
+import enemiesJson from "./data/enemies.json";
+import wavesJson from "./data/waves.json";
+import charactersJson from "./data/characters.json";
+import itemsJson from "./data/items.json";
+
+export interface WeaponSpecial {
+  type: string;
+  [k: string]: any;
+}
+
+export interface WeaponDef {
+  id: string;
+  name: string;
+  tier: number;
+  class: string;
+  slots: number;
+  tags: string[];
+  damage: number;
+  cooldown: number;
+  range: number;
+  critBonus: number;
+  element: string;
+  price: number;
+  special: WeaponSpecial;
+  desc: string;
+}
+
+export interface EnemyDef {
+  id: string;
+  name: string;
+  tags: string[];
+  hpMul: number;
+  speedMul: number;
+  damage: number;
+  radius: number;
+  behavior: string;
+  minWave: number;
+  type?: string;
+  [k: string]: any;
+}
+
+export interface WaveDef {
+  wave: number;
+  duration: number;
+  spawnBudget: number;
+  interval: number;
+  pool: Record<string, number>;
+  boss: string | null;
+  continuous?: boolean;
+  note?: string;
+}
+
+export interface CharacterDef {
+  id: string;
+  name: string;
+  title: string;
+  slots: number;
+  stats: Record<string, number>;
+  locks: Record<string, number>;
+  multipliers: Record<string, number>;
+  rules: string[];
+  startWeapon: string | null;
+  desc: string;
+  playstyle: string;
+}
+
+export const BALANCE = balanceJson as any;
+export const WEAPONS: WeaponDef[] = weaponsJson.weapons as unknown as WeaponDef[];
+export const ENEMIES: EnemyDef[] = enemiesJson.enemies as unknown as EnemyDef[];
+export const WAVES: WaveDef[] = wavesJson.waves as unknown as WaveDef[];
+export const CHARACTERS: CharacterDef[] = charactersJson.characters as unknown as CharacterDef[];
+export const ITEMS = (itemsJson as any).items as any[];
+
+export const CHARACTER = CHARACTERS.find((c) => c.id === "tulingzi")!;
+
+export function weaponById(id: string): WeaponDef {
+  const w = WEAPONS.find((x) => x.id === id);
+  if (!w) throw new Error(`未知法宝：${id}`);
+  return w;
+}
+
+export function enemyById(id: string): EnemyDef {
+  const e = ENEMIES.find((x) => x.id === id);
+  if (!e) throw new Error(`未知敌人：${id}`);
+  return e;
+}
+
+export function waveByNum(n: number): WaveDef {
+  const w = WAVES.find((x) => x.wave === n);
+  if (!w) throw new Error(`未知波次：${n}`);
+  return w;
+}
+
+/** M0 只做前 5 波 */
+export const M0_WAVES = WAVES.filter((w) => w.wave <= 5);
+
+/**
+ * M0 可玩性收敛系数。
+ * 数据表里 speedMul 是"相对玩家移速"，直接套用会让狸猫妖（1.25）比玩家还快，
+ * 在这里整体打折，实测后再决定是否回写到数据表。
+ */
+export const ENEMY_SPEED_SCALE = 0.62;

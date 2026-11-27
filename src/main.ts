@@ -1,0 +1,124 @@
+import { Input } from "./core/input";
+import { createLoop } from "./core/loop";
+import { WORLD_H, WORLD_W, World } from "./game/world";
+import { drawWorld } from "./render/draw";
+import { drawHud } from "./render/hud";
+import { drawShop, hitTest } from "./render/shop-ui";
+
+const canvas = document.getElementById("game") as HTMLCanvasElement;
+const ctx = canvas.getContext("2d")!;
+
+const input = new Input(canvas);
+const world = new World();
+// 调试入口：控制台可直接读 world 状态
+declare global { interface Window { __world: World } }
+window.__world = world;
+
+let cssW = 0;
+let cssH = 0;
+let dpr = 1;
+let scale = 1;
+let offX = 0;
+let offY = 0;
+
+function resize(): void {
+  dpr = Math.min(2, window.devicePixelRatio || 1);
+  cssW = window.innerWidth;
+  cssH = window.innerHeight;
+  canvas.width = Math.round(cssW * dpr);
+  canvas.height = Math.round(cssH * dpr);
+  scale = Math.min(cssW / WORLD_W, cssH / WORLD_H);
+  offX = (cssW - WORLD_W * scale) / 2;
+  offY = (cssH - WORLD_H * scale) / 2;
+}
+
+resize();
+window.addEventListener("resize", resize);
+
+let time = 0;
+let pointer: { x: number; y: number } | null = null;
+
+function toLogical(e: PointerEvent): { x: number; y: number } {
+  return {
+    x: (e.clientX - offX) / scale,
+    y: (e.clientY - offY) / scale,
+  };
+}
+
+function drawStick(): void {
+  const s = input.stickVisual;
+  if (!s.active) return;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  const R = 58;
+  ctx.beginPath();
+  ctx.arc(s.ox, s.oy, R, 0, Math.PI * 2);
+  ctx.strokeStyle = "rgba(232,226,214,0.22)";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.arc(s.ox + s.dx, s.oy + s.dy, 22, 0, Math.PI * 2);
+  ctx.fillStyle = "rgba(232,226,214,0.55)";
+  ctx.fill();
+}
+
+createLoop(
+  (dt) => {
+    time += dt;
+    world.update(dt, input.dir());
+  },
+  () => {
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.fillStyle = "#0f1216";
+    ctx.fillRect(0, 0, cssW, cssH);
+
+    ctx.setTransform(dpr * scale, 0, 0, dpr * scale, dpr * offX, dpr * offY);
+    drawWorld(ctx, world, time);
+    if (world.phase === "shop") {
+      drawShop(ctx, world, time, pointer);
+    } else {
+      drawHud(ctx, world, time);
+    }
+
+    if (world.phase !== "shop") drawStick();
+  },
+);
+
+function restart(): void {
+  world.reset();
+  pointer = null;
+}
+
+window.addEventListener("keydown", (e) => {
+  if (e.key.toLowerCase() === "r" && (world.phase === "dead" || world.phase === "win")) {
+    restart();
+  }
+  if (world.phase === "shop" && (e.key === "Enter" || e.key === " ")) {
+    world.continueFromShop();
+  }
+});
+
+canvas.addEventListener("pointermove", (e) => {
+  pointer = toLogical(e);
+});
+
+canvas.addEventListener("pointerleave", () => {
+  pointer = null;
+});
+
+canvas.addEventListener("pointerdown", (e) => {
+  if (world.phase === "shop") {
+    const p = toLogical(e);
+    const hit = hitTest(world, p.x, p.y);
+    if (!hit) return;
+    if (hit.type === "buy") world.buy(hit.index);
+    else if (hit.type === "lock") world.toggleLock(hit.index);
+    else if (hit.type === "reroll") world.reroll();
+    else if (hit.type === "continue") world.continueFromShop();
+    return;
+  }
+  if (world.phase === "dead" || world.phase === "win") {
+    setTimeout(restart, 60);
+  }
+});

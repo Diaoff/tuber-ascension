@@ -1,0 +1,929 @@
+import {
+  BALANCE,
+  CHARACTER,
+  ENEMY_SPEED_SCALE,
+  enemyById,
+  waveByNum,
+  weaponById,
+} from "../config";
+import type { WaveDef, WeaponDef } from "../config";
+import { clamp, dist, pickWeighted, rand, randInt } from "../core/util";
+import { createShop, fillShop, shopSlotCount } from "./shop";
+import type {
+  EnemyEntity,
+  Floater,
+  Loot,
+  Minion,
+  Phase,
+  Player,
+  Projectile,
+  ShopGood,
+  ShopState,
+  Slash,
+  WeaponInstance,
+} from "../types";
+
+export const WORLD_W = 1280;
+export const WORLD_H = 720;
+export const M1_LAST_WAVE = 8;
+
+/** 灵石/灵果的吸引半径与速度区间（低于玩家移速会永远吃不到） */
+const LURE_R = 280;
+const LURE_MIN = 380;
+const LURE_MAX = 1200;
+
+export type BuyResult = "ok" | "poor" | "slots" | "empty";
+
+export interface Burst {
+  x: number;
+  y: number;
+  r: number;
+  life: number;
+  maxLife: number;
+  color: string;
+}
+
+export class World {
+  phase: Phase = "wave";
+  wave = 1;
+  timeLeft = 0;
+  elapsed = 0;
+  material = 0;
+  lastReward = 0;
+  kills = 0;
+  totalDamage = 0;
+
+  player!: Player;
+  stats!: Record<string, number>;
+  bonuses: Record<string, number> = {};
+
+  weapons: WeaponInstance[] = [];
+  enemies: EnemyEntity[] = [];
+  loots: Loot[] = [];
+  slashes: Slash[] = [];
+  floaters: Floater[] = [];
+  projectiles: Projectile[] = [];
+  minions: Minion[] = [];
+  bursts: Burst[] = [];
+
+  shop: ShopState = createShop();
+  shopTip = "";
+  shopTipTimer = 0;
+
+  private waveCfg: WaveDef | null = null;
+  private spawned = 0;
+  private spawnTimer = 0;
+  private hitStop = 0;
+  shake = 0;
+
+  constructor() {
+    this.reset();
+  }
+
+  reset(): void {
+    this.phase = "wave";
+    this.wave = 0;
+    this.timeLeft = 0;
+    this.elapsed = 0;
+    this.material = 0;
+    this.kills = 0;
+    this.totalDamage = 0;
+    this.bonuses = {};
+    this.enemies = [];
+    this.loots = [];
+    this.slashes = [];
+    this.floaters = [];
+    this.projectiles = [];
+    this.minions = [];
+    this.bursts = [];
+    this.weapons = [];
+    this.spawned = 0;
+    this.spawnTimer = 0;
+    this.hitStop = 0;
+    this.shake = 0;
+    this.shop = createShop();
+
+    this.player = {
+      x: WORLD_W / 2,
+      y: WORLD_H / 2,
+      r: 16,
+      hp: 100,
+      maxHp: 100,
+      speed: 260,
+      iframes: 0,
+      hurt: 0,
+      faceX: 1,
+      faceY: 0,
+      moveX: 0,
+      moveY: 0,
+    };
+    this.recomputeStats();
+    this.player.hp = this.stats.maxHp;
+
+    const startId = CHARACTER.startWeapon;
+    if (startId) this.weapons.push({ def: weaponById(startId), cd: 0.25 });
+
+    this.startWave(1);
+  }
+
+  // ---------------------------------------------------------------- 属性
+
+  private recomputeStats(): void {
+    const prevMax = this.player ? this.player.maxHp : 0;
+    const base: Record<string, number> = { ...(BALANCE.player as Record<string, number>) };
+    base.maxHpPct = 0;
+    base.speedPct = 0;
+    base.shopSlots = BALANCE.shop.slotsBase;
+
+    for (const [k, v] of Object.entries(this.bonuses)) {
+      base[k] = (base[k] ?? 0) + v;
+    }
+    for (const [k, v] of Object.entries(CHARACTER.stats)) {
+      base[k] = (base[k] ?? 0) + v;
+    }
+    for (const [k, v] of Object.entries(CHARACTER.locks)) {
+      base[k] = v;
+    }
+
+    base.maxHp = base.maxHp * (1 + base.maxHpPct / 100);
+    base.speed = base.speed * (1 + base.speedPct / 100);
+    base.slots = clamp(base.slots ?? 6, 1, 12);
+    this.stats = base;
+
+    if (this.player) {
+      this.player.maxHp = base.maxHp;
+      const diff = base.maxHp - prevMax;
+      if (diff > 0) this.player.hp += diff;
+      this.player.hp = Math.min(this.player.hp, base.maxHp);
+      this.player.speed = base.speed;
+    }
+  }
+
+  private applyEffect(effect: Record<string, number>): void {
+    for (const [k, v] of Object.entries(effect)) {
+      this.bonuses[k] = (this.bonuses[k] ?? 0) + v;
+    }
+    this.recomputeStats();
+  }
+
+  get usedSlots(): number {
+    return this.weapons.reduce((sum, w) => sum + w.def.slots, 0);
+  }
+
+  get slotLimit(): number {
+    return this.stats.slots ?? 6;
+  }
+
+  // ---------------------------------------------------------------- 波次
+
+  startWave(n: number): void {
+    const cfg = waveByNum(n);
+    this.wave = n;
+    this.phase = "wave";
+    this.waveCfg = cfg;
+    this.timeLeft = cfg.duration;
+    this.spawned = 0;
+    this.spawnTimer = 0.55;
+    this.enemies = [];
+    this.projectiles = [];
+    this.minions = [];
+  }
+
+  private endWave(): void {
+    this.timeLeft = 0;
+    this.enemies = [];
+    this.projectiles = [];
+    for (const l of this.loots) {
+      if (l.kind === "stone") this.material += l.value;
+      else this.player.hp = Math.min(this.player.maxHp, this.player.hp + l.value);
+    }
+    this.loots = [];
+
+    // 劫赏：每渡一劫得一笔灵石，保证坊市有得买
+    this.lastReward = 3 + this.wave;
+    this.material += this.lastReward;
+
+    if (this.wave >= M1_LAST_WAVE) {
+      this.phase = "win";
+      return;
+    }
+    this.phase = "shop";
+    fillShop(this.shop, shopSlotCount(this.stats), { guaranteeWeapon: this.wave <= 2 });
+    this.shop.rerollCost = BALANCE.economy.rerollBase;
+  }
+
+  continueFromShop(): void {
+    if (this.phase !== "shop") return;
+    this.startWave(this.wave + 1);
+  }
+
+  // ---------------------------------------------------------------- 坊市
+
+  buy(index: number): BuyResult {
+    if (this.phase !== "shop") return "empty";
+    const good: ShopGood | null = this.shop.slots[index] ?? null;
+    if (!good) return "empty";
+    if (this.material < good.price) {
+      this.setTip("灵石不足");
+      return "poor";
+    }
+    if (good.kind === "weapon") {
+      const need = good.slots ?? 1;
+      if (this.usedSlots + need > this.slotLimit) {
+        this.setTip("灵窍已满");
+        return "slots";
+      }
+      if (good.weapon) this.weapons.push({ def: good.weapon, cd: 0.3 });
+    } else if (good.effect) {
+      this.applyEffect(good.effect);
+    }
+    this.material -= good.price;
+    this.shop.slots[index] = null;
+    this.shop.locked[index] = false;
+    this.setTip(`已购得 ${good.name}`);
+    return "ok";
+  }
+
+  reroll(): boolean {
+    if (this.phase !== "shop") return false;
+    const cost = this.shop.rerollCost;
+    if (this.material < cost) {
+      this.setTip("灵石不足");
+      return false;
+    }
+    this.material -= cost;
+    this.shop.rerollCost = cost + BALANCE.economy.rerollStep;
+    fillShop(this.shop, shopSlotCount(this.stats));
+    return true;
+  }
+
+  toggleLock(index: number): void {
+    if (this.phase !== "shop") return;
+    if (!this.shop.slots[index]) return;
+    const lockedCount = this.shop.locked.filter(Boolean).length;
+    if (!this.shop.locked[index] && lockedCount >= BALANCE.shop.lockMax) {
+      this.setTip("最多压两件");
+      return;
+    }
+    this.shop.locked[index] = !this.shop.locked[index];
+  }
+
+  private setTip(text: string): void {
+    this.shopTip = text;
+    this.shopTipTimer = 1.8;
+  }
+
+  // ---------------------------------------------------------------- 主循环
+
+  update(dt: number, dir: { x: number; y: number }): void {
+    this.elapsed += dt;
+    this.updateFx(dt);
+    if (this.shopTipTimer > 0) this.shopTipTimer -= dt;
+    if (this.hitStop > 0) {
+      this.hitStop -= dt;
+      return;
+    }
+    this.shake = Math.max(0, this.shake - dt * 40);
+
+    if (this.phase !== "wave") return;
+
+    const p = this.player;
+    p.iframes = Math.max(0, p.iframes - dt);
+    p.hurt = Math.max(0, p.hurt - dt);
+
+    if (dir.x !== 0 || dir.y !== 0) {
+      p.moveX = dir.x;
+      p.moveY = dir.y;
+      p.faceX = dir.x;
+      p.faceY = dir.y;
+      p.x += dir.x * p.speed * dt;
+      p.y += dir.y * p.speed * dt;
+      p.x = clamp(p.x, p.r + 6, WORLD_W - p.r - 6);
+      p.y = clamp(p.y, p.r + 6, WORLD_H - p.r - 6);
+    }
+
+    this.timeLeft -= dt;
+    if (this.timeLeft <= 0) {
+      this.endWave();
+      return;
+    }
+
+    this.updateSpawn(dt);
+    for (const inst of this.weapons) this.updateWeapon(inst, dt);
+    for (const e of this.enemies) this.updateEnemy(e, dt);
+    this.updateProjectiles(dt);
+    this.updateMinions(dt);
+    this.updateLoot(dt);
+
+    this.enemies = this.enemies.filter((e) => e.hp > 0);
+  }
+
+  private updateSpawn(dt: number): void {
+    const cfg = this.waveCfg;
+    if (!cfg) return;
+    if (this.spawned >= cfg.spawnBudget) return;
+
+    this.spawnTimer -= dt;
+    if (this.spawnTimer > 0) return;
+
+    const perBatch = Math.max(
+      1,
+      Math.ceil((cfg.spawnBudget * cfg.interval) / cfg.duration),
+    );
+    const n = Math.min(perBatch, cfg.spawnBudget - this.spawned);
+    for (let i = 0; i < n; i++) this.spawnOne(cfg);
+    this.spawnTimer = cfg.interval;
+  }
+
+  private spawnOne(cfg: WaveDef): void {
+    const id = pickWeighted(cfg.pool);
+    const def = enemyById(id);
+    const grow = Math.pow(1 + BALANCE.enemy.hpGrowthPerWave, this.wave - 1);
+    const hp = BALANCE.enemy.hpBase * def.hpMul * grow;
+
+    const M = 48;
+    let x = 0;
+    let y = 0;
+    for (let attempt = 0; attempt < 6; attempt++) {
+      const side = randInt(0, 3);
+      if (side === 0) {
+        x = rand(0, WORLD_W);
+        y = -M;
+      } else if (side === 1) {
+        x = WORLD_W + M;
+        y = rand(0, WORLD_H);
+      } else if (side === 2) {
+        x = rand(0, WORLD_W);
+        y = WORLD_H + M;
+      } else {
+        x = -M;
+        y = rand(0, WORLD_H);
+      }
+      if (dist(x, y, this.player.x, this.player.y) > 260) break;
+    }
+
+    this.enemies.push({
+      def,
+      x,
+      y,
+      r: def.radius,
+      hp,
+      maxHp: hp,
+      speed: this.player.speed * def.speedMul * ENEMY_SPEED_SCALE,
+      damage: def.damage,
+      tags: def.tags,
+      flash: 0,
+      kx: 0,
+      ky: 0,
+      wobble: rand(0, Math.PI * 2),
+      spawnT: 0,
+    });
+    this.spawned += 1;
+  }
+
+  // ---------------------------------------------------------------- 法宝
+
+  private updateWeapon(inst: WeaponInstance, dt: number): void {
+    inst.cd -= dt;
+    if (inst.cd > 0) return;
+
+    const def = inst.def;
+    const target = this.nearestEnemy(def.range);
+    if (!target) return;
+
+    inst.cd = def.cooldown / (1 + (this.stats.attackSpeed ?? 0) / 100);
+
+    switch (def.class) {
+      case "sword":
+        this.meleeStrike(def, target, false);
+        break;
+      case "blade":
+        this.meleeStrike(def, target, true);
+        break;
+      case "talisman":
+        this.castShell(def, target);
+        break;
+      case "ranged":
+        this.shootBullet(def, target);
+        break;
+      case "sound":
+        this.ringWave(def, target);
+        break;
+      case "array":
+        this.summonMinion(def);
+        break;
+      default:
+        this.shootBullet(def, target);
+    }
+  }
+
+  private rollCrit(def: WeaponDef): boolean {
+    const chance = (this.stats.crit ?? 0) + def.critBonus;
+    return Math.random() * 100 < chance;
+  }
+
+  private meleeStrike(def: WeaponDef, target: EnemyEntity, aoe: boolean): void {
+    const crit = this.rollCrit(def);
+    const dmg = this.rollDamage(def, target, crit);
+    this.applyHit(target, dmg, crit);
+
+    this.slashes.push({
+      x1: this.player.x,
+      y1: this.player.y,
+      x2: target.x,
+      y2: target.y,
+      life: 0.14,
+      maxLife: 0.14,
+      crit,
+    });
+    this.shake = Math.max(this.shake, crit ? 6 : 2);
+    this.hitStop = 0.026;
+
+    if (aoe) {
+      const radius = def.special?.radius ?? 70;
+      for (const e of this.enemies) {
+        if (e === target || e.hp <= 0) continue;
+        if (dist(e.x, e.y, target.x, target.y) < radius + e.r) {
+          this.applyHit(e, dmg * 0.55, false);
+        }
+      }
+      this.bursts.push({
+        x: target.x,
+        y: target.y,
+        r: radius,
+        life: 0.24,
+        maxLife: 0.24,
+        color: "rgba(255,240,210,0.5)",
+      });
+    }
+  }
+
+  private castShell(def: WeaponDef, target: EnemyEntity): void {
+    const crit = this.rollCrit(def);
+    const dmg = this.rollDamage(def, target, crit);
+    const dx = target.x - this.player.x;
+    const dy = target.y - this.player.y;
+    const l = Math.hypot(dx, dy) || 1;
+    const speed = 520;
+
+    this.projectiles.push({
+      kind: "shell",
+      x: this.player.x,
+      y: this.player.y,
+      vx: (dx / l) * speed,
+      vy: (dy / l) * speed,
+      r: 9,
+      damage: dmg,
+      crit,
+      pierce: 0,
+      life: 2,
+      maxLife: 2,
+      hit: new Set<EnemyEntity>(),
+      explodeRadius: def.special?.radius ?? 60,
+      color: "#ff8a4b",
+      radius: 0,
+      growth: 0,
+      tx: target.x,
+      ty: target.y,
+      speed,
+    });
+  }
+
+  private shootBullet(def: WeaponDef, target: EnemyEntity): void {
+    const crit = this.rollCrit(def);
+    const dmg = this.rollDamage(def, target, crit);
+    const dx = target.x - this.player.x;
+    const dy = target.y - this.player.y;
+    const l = Math.hypot(dx, dy) || 1;
+    const speed = 720;
+    const count = def.special?.count ?? 1;
+
+    this.projectiles.push({
+      kind: "bullet",
+      x: this.player.x,
+      y: this.player.y,
+      vx: (dx / l) * speed,
+      vy: (dy / l) * speed,
+      r: 5,
+      damage: dmg,
+      crit,
+      pierce: Math.max(0, count - 1),
+      life: 0.9,
+      maxLife: 0.9,
+      hit: new Set<EnemyEntity>(),
+      explodeRadius: 0,
+      color: "#dff3ff",
+      radius: 0,
+      growth: 0,
+      tx: target.x,
+      ty: target.y,
+      speed,
+    });
+  }
+
+  private ringWave(def: WeaponDef, target: EnemyEntity): void {
+    const crit = this.rollCrit(def);
+    const dmg = this.rollDamage(def, target, crit);
+    const radius = def.special?.radius ?? 70;
+
+    this.projectiles.push({
+      kind: "ring",
+      x: this.player.x,
+      y: this.player.y,
+      vx: 0,
+      vy: 0,
+      r: 0,
+      damage: dmg,
+      crit,
+      pierce: 0,
+      life: 0.34,
+      maxLife: 0.34,
+      hit: new Set<EnemyEntity>(),
+      explodeRadius: 0,
+      color: "rgba(168,230,207,0.85)",
+      radius: 18,
+      growth: radius * 2.6,
+      tx: 0,
+      ty: 0,
+      speed: 0,
+    });
+  }
+
+  private summonMinion(def: WeaponDef): void {
+    const maxAlive = def.special?.maxAlive ?? 1;
+    if (this.minions.length >= maxAlive) return;
+    const inherit = def.special?.inherit ?? 0.3;
+    const atk = (6 + 20 * inherit) * (1 + (this.stats.engineering ?? 0) / 100);
+
+    this.minions.push({
+      x: this.player.x + rand(-26, 26),
+      y: this.player.y + 46,
+      r: 12,
+      hp: 999,
+      maxHp: 999,
+      atk,
+      cd: 0.4,
+      life: 999,
+      wobble: rand(0, Math.PI * 2),
+      flash: 0,
+    });
+    this.bursts.push({
+      x: this.player.x,
+      y: this.player.y + 40,
+      r: 40,
+      life: 0.4,
+      maxLife: 0.4,
+      color: "rgba(140,120,200,0.45)",
+    });
+  }
+
+  private nearestEnemy(range: number): EnemyEntity | null {
+    let best: EnemyEntity | null = null;
+    let bestD = range * range;
+    for (const e of this.enemies) {
+      if (e.hp <= 0) continue;
+      const d = (e.x - this.player.x) ** 2 + (e.y - this.player.y) ** 2;
+      if (d < bestD) {
+        bestD = d;
+        best = e;
+      }
+    }
+    return best;
+  }
+
+  private rollDamage(def: WeaponDef, enemy: EnemyEntity, crit: boolean): number {
+    let dmg = def.damage;
+    dmg *= 1 + (this.stats.damagePct ?? 0) / 100;
+    if (def.tags.includes("melee")) dmg *= 1 + (this.stats.melee ?? 0) / 100;
+    if (def.tags.includes("ranged")) dmg *= 1 + (this.stats.ranged ?? 0) / 100;
+    if (def.tags.includes("element")) dmg *= 1 + (this.stats.elemental ?? 0) / 100;
+
+    const sp = def.special;
+    if (sp && sp.type === "bonusVsTag" && enemy.tags.includes(sp.tag)) {
+      dmg *= 1 + sp.value;
+    }
+    if (crit) dmg *= BALANCE.formulas.damage.critMultiplier;
+    return dmg;
+  }
+
+  // ---------------------------------------------------------------- 投射物
+
+  private updateProjectiles(dt: number): void {
+    for (const p of this.projectiles) {
+      p.life -= dt;
+
+      if (p.kind === "ring") {
+        p.radius += p.growth * dt;
+        for (const e of this.enemies) {
+          if (e.hp <= 0 || p.hit.has(e)) continue;
+          if (dist(p.x, p.y, e.x, e.y) < p.radius + e.r) {
+            this.applyHit(e, p.damage, p.crit);
+            p.hit.add(e);
+          }
+        }
+        continue;
+      }
+
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+
+      if (p.x < -60 || p.x > WORLD_W + 60 || p.y < -60 || p.y > WORLD_H + 60) {
+        p.life = 0;
+        continue;
+      }
+
+      if (p.kind === "shell" && dist(p.x, p.y, p.tx, p.ty) < 16) {
+        this.explodeAt(p.x, p.y, p.explodeRadius, p.damage, p.crit, p.hit);
+        p.life = 0;
+        continue;
+      }
+
+      for (const e of this.enemies) {
+        if (e.hp <= 0 || p.hit.has(e)) continue;
+        if (dist(p.x, p.y, e.x, e.y) < p.r + e.r) {
+          this.applyHit(e, p.damage, p.crit);
+          p.hit.add(e);
+
+          if (p.explodeRadius > 0) {
+            this.explodeAt(p.x, p.y, p.explodeRadius, p.damage, p.crit, p.hit);
+            p.life = 0;
+            break;
+          }
+          p.pierce -= 1;
+          if (p.pierce < 0) {
+            p.life = 0;
+            break;
+          }
+        }
+      }
+    }
+    this.projectiles = this.projectiles.filter((p) => p.life > 0);
+  }
+
+  private explodeAt(
+    x: number,
+    y: number,
+    radius: number,
+    damage: number,
+    crit: boolean,
+    already: Set<EnemyEntity>,
+  ): void {
+    for (const e of this.enemies) {
+      if (e.hp <= 0 || already.has(e)) continue;
+      if (dist(e.x, e.y, x, y) < radius + e.r) {
+        this.applyHit(e, damage * 0.8, crit);
+        already.add(e);
+      }
+    }
+    this.bursts.push({
+      x,
+      y,
+      r: radius,
+      life: 0.22,
+      maxLife: 0.22,
+      color: "rgba(255,160,90,0.55)",
+    });
+    this.shake = Math.max(this.shake, 5);
+  }
+
+  // ---------------------------------------------------------------- 召唤物
+
+  private updateMinions(dt: number): void {
+    for (const m of this.minions) {
+      m.wobble += dt * 6;
+      m.flash = Math.max(0, m.flash - dt);
+
+      const dx = this.player.x - m.x;
+      const dy = this.player.y - m.y;
+      const d = Math.hypot(dx, dy) || 1;
+      if (d > 78) {
+        m.x += (dx / d) * 240 * dt;
+        m.y += (dy / d) * 240 * dt;
+      }
+
+      m.cd -= dt;
+      if (m.cd > 0) continue;
+
+      let target: EnemyEntity | null = null;
+      let bd = 280 * 280;
+      for (const e of this.enemies) {
+        if (e.hp <= 0) continue;
+        const d2 = (e.x - m.x) ** 2 + (e.y - m.y) ** 2;
+        if (d2 < bd) {
+          bd = d2;
+          target = e;
+        }
+      }
+      if (!target) continue;
+
+      m.cd = 0.7;
+      const l = Math.sqrt(bd) || 1;
+      this.projectiles.push({
+        kind: "bullet",
+        x: m.x,
+        y: m.y - 6,
+        vx: ((target.x - m.x) / l) * 460,
+        vy: ((target.y - m.y) / l) * 460,
+        r: 4,
+        damage: m.atk,
+        crit: false,
+        pierce: 0,
+        life: 0.8,
+        maxLife: 0.8,
+        hit: new Set<EnemyEntity>(),
+        explodeRadius: 0,
+        color: "rgba(170,150,230,0.9)",
+        radius: 0,
+        growth: 0,
+        tx: target.x,
+        ty: target.y,
+        speed: 460,
+      });
+    }
+  }
+
+  // ---------------------------------------------------------------- 命中
+
+  private applyHit(e: EnemyEntity, dmg: number, crit: boolean): void {
+    e.hp -= dmg;
+    e.flash = 0.15;
+    this.totalDamage += dmg;
+
+    const dx = e.x - this.player.x;
+    const dy = e.y - this.player.y;
+    const l = Math.hypot(dx, dy) || 1;
+    const kb = 150 * (18 / (e.r + 10));
+    e.kx += (dx / l) * kb;
+    e.ky += (dy / l) * kb;
+
+    this.floaters.push({
+      x: e.x + rand(-6, 6),
+      y: e.y - e.r - 4,
+      vy: -34,
+      text: String(Math.round(dmg)),
+      color: crit ? "#ffd76a" : "#ffffff",
+      life: 0.72,
+      maxLife: 0.72,
+      size: crit ? 22 : 16,
+    });
+
+    if (e.hp <= 0) this.killEnemy(e);
+  }
+
+  private killEnemy(e: EnemyEntity): void {
+    this.kills += 1;
+
+    // 灵果：低概率掉落，拾取回血（Brotato 式回血口子）
+    if (Math.random() < 0.3) {
+      this.loots.push({
+        kind: "fruit",
+        lured: false,
+        x: e.x,
+        y: e.y,
+        vx: 0,
+        vy: 0,
+        value: 12,
+        spin: 0,
+      });
+    }
+
+    const drops = e.def.radius >= 22 ? 2 : 1;
+    for (let i = 0; i < drops; i++) {
+      this.loots.push({
+        kind: "stone",
+        lured: false,
+        x: e.x + rand(-6, 6),
+        y: e.y + rand(-6, 6),
+        vx: 0,
+        vy: 0,
+        value: 1,
+        spin: rand(0, Math.PI * 2),
+      });
+    }
+  }
+
+  private updateEnemy(e: EnemyEntity, dt: number): void {
+    if (e.hp <= 0) return;
+    e.spawnT = Math.min(0.3, e.spawnT + dt);
+    e.flash = Math.max(0, e.flash - dt);
+    e.wobble += dt * 7;
+
+    e.kx *= Math.max(0, 1 - dt * 9);
+    e.ky *= Math.max(0, 1 - dt * 9);
+
+    const p = this.player;
+    const dx = p.x - e.x;
+    const dy = p.y - e.y;
+    const l = Math.hypot(dx, dy) || 1;
+    e.x += ((dx / l) * e.speed + e.kx) * dt;
+    e.y += ((dy / l) * e.speed + e.ky) * dt;
+
+    if (dist(e.x, e.y, p.x, p.y) < e.r + p.r && p.iframes <= 0) {
+      this.damagePlayer(e.damage);
+    }
+  }
+
+  private damagePlayer(amount: number): void {
+    const p = this.player;
+    const armor = this.stats.armor ?? 0;
+    const reduction = Math.min(0.8, armor / (armor + 15));
+    const dmg = Math.max(1, amount * (1 - reduction));
+
+    p.hp -= dmg;
+    p.iframes = 0.6;
+    p.hurt = 0.22;
+    this.shake = Math.max(this.shake, 9);
+
+    this.floaters.push({
+      x: p.x,
+      y: p.y - p.r - 10,
+      vy: -30,
+      text: `-${Math.round(dmg)}`,
+      color: "#ff6b5e",
+      life: 0.9,
+      maxLife: 0.9,
+      size: 20,
+    });
+
+    if (p.hp <= 0) {
+      p.hp = 0;
+      this.phase = "dead";
+    }
+  }
+
+  private updateLoot(dt: number): void {
+    const p = this.player;
+    for (const l of this.loots) {
+      l.spin += dt * 4;
+      const dx = p.x - l.x;
+      const dy = p.y - l.y;
+      const d = Math.hypot(dx, dy) || 1;
+
+      // 锁定：第一次进入半径后永久追踪，玩家再怎么跑都不会脱手
+      if (!l.lured && d < LURE_R) l.lured = true;
+
+      if (l.lured) {
+        // 速度随距离增长，永远快过玩家，且不设上限距离
+        const sp = Math.min(LURE_MAX, LURE_MIN + d * 0.75);
+        l.vx = (dx / d) * sp;
+        l.vy = (dy / d) * sp;
+      } else {
+        // 未锁定：原地不动，怪物死在哪就停在哪
+        l.vx = 0;
+        l.vy = 0;
+      }
+
+      l.x += l.vx * dt;
+      l.y += l.vy * dt;
+      l.x = clamp(l.x, 8, WORLD_W - 8);
+      l.y = clamp(l.y, 8, WORLD_H - 8);
+
+      // 拾取判定用移动后的距离，避免高速掠过时漏吃
+      const px = p.x;
+      const py = p.y;
+      const nd = Math.hypot(px - l.x, py - l.y);
+      if (nd < 30) {
+        if (l.kind === "fruit") {
+          const p2 = this.player;
+          const heal = Math.min(l.value, p2.maxHp - p2.hp);
+          if (heal >= 1) {
+            p2.hp += heal;
+            this.floaters.push({
+              x: p2.x,
+              y: p2.y - p2.r - 12,
+              vy: -34,
+              text: `+${Math.round(heal)}`,
+              color: "#7fe0b0",
+              life: 0.9,
+              maxLife: 0.9,
+              size: 18,
+            });
+          }
+        } else {
+          this.material += l.value;
+        }
+        l.value = 0;
+      }
+    }
+    this.loots = this.loots.filter((l) => l.value > 0);
+  }
+
+  private updateFx(dt: number): void {
+    for (const s of this.slashes) s.life -= dt;
+    this.slashes = this.slashes.filter((s) => s.life > 0);
+
+    for (const b of this.bursts) b.life -= dt;
+    this.bursts = this.bursts.filter((b) => b.life > 0);
+
+    for (const f of this.floaters) {
+      f.life -= dt;
+      f.y += f.vy * dt;
+      f.vy *= Math.max(0, 1 - dt * 3);
+    }
+    this.floaters = this.floaters.filter((f) => f.life > 0);
+  }
+
+  get avgDps(): number {
+    return this.elapsed > 0 ? this.totalDamage / this.elapsed : 0;
+  }
+}

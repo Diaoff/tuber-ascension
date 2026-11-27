@@ -1,0 +1,70 @@
+{
+  "version": "0.1",
+  "note": "spawnBudget 为本波总刷怪预算，interval 为两批之间的秒数。pool 权重按百分比归一。boss 非空即劫主波。",
+
+  "waves": [
+    { "wave": 1, "duration": 20, "spawnBudget": 8, "interval": 1.6,
+      "pool": { "fox_spirit": 100 }, "boss": null, "note": "教学波，妖物不主动围人" },
+
+    { "wave": 2, "duration": 20, "spawnBudget": 10, "interval": 1.4,
+      "pool": { "fox_spirit": 70, "mountain_imp": 20, "scorpion": 10 }, "boss": null },
+
+    { "wave": 3, "duration": 20, "spawnBudget": 13, "interval": 1.2,
+      "pool": { "fox_spirit": 60, "mountain_imp": 25, "scorpion": 15 }, "boss": null },
+
+    { "wave": 4, "duration": 20, "spawnBudget": 16, "interval": 1.1,
+      "pool": { "fox_spirit": 55, "mountain_imp": 30, "scorpion": 15 }, "boss": null },
+
+    { "wave": 5, "duration": 30, "spawnBudget": 18, "interval": 1.2,
+      "pool": { "fox_spirit": 50, "mountain_imp": 30, "scorpion": 20 }, "boss": "bone_daoist",
+      "note": "首劫 · 白骨道人；通关后破境筑基" },
+
+    { "wave": 6, "duration": 25, "spawnBudget": 20, "interval": 1.0,
+      "pool": { "fox_spirit": 40, "mountain_imp": 25, "scorpion": 15, "ghost_fire": 12, "paper_man": 8 }, "boss": null },
+
+    { "wave": 7, "duration": 25, "spawnBudget": 23, "interval": 0.95,
+      "pool": { "fox_spirit": 35, "mountain_imp": 25, "scorpion": 15, "ghost_fire": 10, "paper_man": 8, "corpse_puppet": 7 }, "boss": null },
+
+    { "wave": 8, "duration": 25, "spawnBudget": 27, "interval": 0.90,
+      "pool": { "fox_spirit": 30, "mountain_imp": 20, "scorpion": 15, "paper_man": 12, "corpse_puppet": 10, "centipede": 13 }, "boss": null },
+
+    { "wave": 9, "duration": 25, "spawnBudget": 30, "interval": 0.85,
+      "pool": { "fox_spirit": 25, "mountain_imp": 20, "scorpion": 15, "paper_man": 12, "corpse_puppet": 10, "centipede": 13, "ghost_fire": 5 }, "boss": null },
+
+    { "wave": 10, "duration": 40, "spawnBudget": 32, "interval": 0.90,
+      "pool": { "fox_spirit": 25, "mountain_imp": 20, "scorpion": 15, "corpse_puppet": 15, "centipede": 20, "paper_man": 5 }, "boss": "millennium_centipede",
+      "note": "二劫 · 千年蜈蚣；通关后破境金丹" },
+
+    { "wave": 11, "duration": 30, "spawnBudget": 35, "interval": 0.80,
+      "pool": { "fox_spirit": 15, "mountain_imp": 15, "scorpion": 15, "corpse_puppet": 12, "centipede": 12, "flying_head": 15, "evil_cultivator": 16 }, "boss": null },
+
+    { "wave": 12, "duration": 30, "spawnBudget": 38, "interval": 0.78,
+      "pool": { "fox_spirit": 12, "mountain_imp": 12, "scorpion": 12, "corpse_puppet": 12, "flying_head": 15, "evil_cultivator": 20, "puppeteer": 12, "paper_man": 5 }, "boss": null },
+
+    { "wave": 13, "duration": 30, "spawnBudget": 42, "interval": 0.75,
+      "pool": { "mountain_imp": 12, "scorpion": 12, "corpse_puppet": 12, "centipede": 12, "flying_head": 15, "evil_cultivator": 22, "puppeteer": 12, "ghost_fire": 3 }, "boss": null },
+
+    { "wave": 14, "duration": 30, "spawnBudget": 46, "interval": 0.72,
+      "pool": { "mountain_imp": 10, "scorpion": 10, "corpse_puppet": 12, "centipede": 15, "flying_head": 18, "evil_cultivator": 22, "puppeteer": 13 }, "boss": null },
+
+    { "wave": 15, "duration": 45, "spawnBudget": 48, "interval": 0.80,
+      "pool": { "corpse_puppet": 15, "centipede": 15, "flying_head": 18, "evil_cultivator": 20, "puppeteer": 12, "paper_man": 20 }, "boss": "blood_ancestor",
+      "note": "三劫 · 血魔老祖；通关后破境元婴" },
+
+    { "wave": 16, "duration": 35, "spawnBudget": 50, "interval": 0.70,
+      "pool": { "corpse_puppet": 12, "flying_head": 18, "evil_cultivator": 22, "puppeteer": 10, "powder_corpse": 20, "centipede": 10, "paper_man": 8 }, "boss": null },
+
+    { "wave": 17, "duration": 35, "spawnBudget": 55, "interval": 0.68,
+      "pool": { "corpse_puppet": 10, "flying_head": 18, "evil_cultivator": 22, "powder_corpse": 25, "centipede": 15, "paper_man": 10 }, "boss": null },
+
+    { "wave": 18, "duration": 35, "spawnBudget": 60, "interval": 0.65,
+      "pool": { "flying_head": 20, "evil_cultivator": 20, "powder_corpse": 25, "centipede": 18, "corpse_puppet": 10, "paper_man": 7 }, "boss": null },
+
+    { "wave": 19, "duration": 35, "spawnBudget": 65, "interval": 0.62,
+      "pool": { "flying_head": 20, "evil_cultivator": 18, "powder_corpse": 28, "centipede": 20, "corpse_puppet": 8, "puppeteer": 6 }, "boss": null },
+
+    { "wave": 20, "duration": 90, "spawnBudget": 40, "interval": 2.0, "continuous": true,
+      "pool": { "flying_head": 20, "evil_cultivator": 20, "powder_corpse": 30, "centipede": 20, "paper_man": 10 }, "boss": "tribulation_avatar",
+      "note": "终劫 · 雷劫化身；限时 90 秒，失败即转世" }
+  ]
+}

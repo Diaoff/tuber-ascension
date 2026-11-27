@@ -1,0 +1,182 @@
+import { TAU } from "../core/util";
+import { M1_LAST_WAVE, WORLD_H, WORLD_W } from "../game/world";
+import type { World } from "../game/world";
+
+const FONT = '"PingFang SC","Noto Sans SC","Hiragino Sans GB",sans-serif';
+
+function roundRect(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number,
+): void {
+  const rr = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + rr, y);
+  ctx.arcTo(x + w, y, x + w, y + h, rr);
+  ctx.arcTo(x + w, y + h, x, y + h, rr);
+  ctx.arcTo(x, y + h, x, y, rr);
+  ctx.arcTo(x, y, x + w, y, rr);
+  ctx.closePath();
+}
+
+export function drawHud(ctx: CanvasRenderingContext2D, w: World, time: number): void {
+  drawHealth(ctx, w);
+  drawWaveInfo(ctx, w, time);
+  drawMaterial(ctx, w);
+  drawDebug(ctx, w);
+  drawHint(ctx, w, time);
+  drawOverlay(ctx, w, time);
+}
+
+function drawHealth(ctx: CanvasRenderingContext2D, w: World): void {
+  const p = w.player;
+  const x = 26;
+  const y = 24;
+  const bw = 250;
+  const bh = 18;
+  const ratio = Math.max(0, p.hp / p.maxHp);
+
+  ctx.fillStyle = "rgba(0,0,0,0.45)";
+  roundRect(ctx, x, y, bw, bh, 9);
+  ctx.fill();
+
+  const grad = ctx.createLinearGradient(x, 0, x + bw, 0);
+  grad.addColorStop(0, "#a83724");
+  grad.addColorStop(1, "#d9563c");
+  ctx.fillStyle = grad;
+  roundRect(ctx, x + 2, y + 2, Math.max(0, (bw - 4) * ratio), bh - 4, 7);
+  ctx.fill();
+
+  ctx.fillStyle = "rgba(255,255,255,0.22)";
+  roundRect(ctx, x + 4, y + 4, Math.max(0, (bw - 8) * ratio), 5, 3);
+  ctx.fill();
+
+  ctx.font = `600 13px ${FONT}`;
+  ctx.fillStyle = "rgba(255,255,255,0.92)";
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+  ctx.fillText(`气血 ${Math.ceil(p.hp)} / ${Math.round(p.maxHp)}`, x + 10, y + bh / 2 + 1);
+}
+
+function drawWaveInfo(ctx: CanvasRenderingContext2D, w: World, time: number): void {
+  const cx = WORLD_W / 2;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+
+  ctx.font = `600 15px ${FONT}`;
+  ctx.fillStyle = "rgba(232,226,214,0.62)";
+  ctx.fillText(`第 ${w.wave} 劫 / ${M1_LAST_WAVE}`, cx, 32);
+
+  const t = Math.max(0, Math.ceil(w.timeLeft));
+  const pulse = 1 + Math.sin(time * 3) * 0.02;
+  ctx.save();
+  ctx.translate(cx, 62);
+  ctx.scale(pulse, pulse);
+  ctx.font = `700 34px ${FONT}`;
+  ctx.fillStyle = t <= 5 ? "#e8836f" : "rgba(232,226,214,0.95)";
+  ctx.fillText(t > 0 ? String(t) : "劫 过", 0, 0);
+  ctx.restore();
+}
+
+function drawMaterial(ctx: CanvasRenderingContext2D, w: World): void {
+  const x = WORLD_W - 34;
+  const y = 26;
+
+  ctx.save();
+  ctx.translate(x - 48, y + 10);
+  ctx.rotate(Math.PI / 4);
+  ctx.fillStyle = "#59c2a8";
+  ctx.fillRect(-6, -6, 12, 12);
+  ctx.strokeStyle = "rgba(0,0,0,0.35)";
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(-6, -6, 12, 12);
+  ctx.restore();
+
+  ctx.textAlign = "right";
+  ctx.textBaseline = "middle";
+  ctx.font = `700 18px ${FONT}`;
+  ctx.fillStyle = "rgba(232,226,214,0.95)";
+  ctx.fillText(String(w.material), x, y + 10);
+}
+
+function drawDebug(ctx: CanvasRenderingContext2D, w: World): void {
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+  ctx.font = `500 12px ${FONT}`;
+  ctx.fillStyle = "rgba(232,226,214,0.42)";
+  ctx.fillText(
+    `DPS ${w.avgDps.toFixed(1)}   击杀 ${w.kills}   法宝 ${w.usedSlots}/${w.slotLimit}`,
+    28,
+    WORLD_H - 26,
+  );
+}
+
+function drawHint(ctx: CanvasRenderingContext2D, w: World, time: number): void {
+  if (time > 7) return;
+  const a = Math.min(1, Math.max(0, (7 - time) / 2));
+  ctx.globalAlpha = a * 0.75;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.font = `500 14px ${FONT}`;
+  ctx.fillStyle = "#e8e2d6";
+  ctx.fillText("WASD / 方向键 移动　·　触屏拖动　·　法宝自动索敌", WORLD_W / 2, WORLD_H - 58);
+  ctx.globalAlpha = 1;
+}
+
+function drawOverlay(ctx: CanvasRenderingContext2D, w: World, time: number): void {
+  if (w.phase === "dead") {
+    ctx.fillStyle = "rgba(52,10,8,0.62)";
+    ctx.fillRect(0, 0, WORLD_W, WORLD_H);
+
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = `300 54px ${FONT}`;
+    ctx.fillStyle = "#e8836f";
+    ctx.fillText("道 体 崩 解", WORLD_W / 2, WORLD_H / 2 - 10);
+
+    ctx.font = `500 16px ${FONT}`;
+    ctx.fillStyle = "rgba(232,226,214,0.7)";
+    ctx.fillText(
+      `撑到第 ${w.wave} 劫　·　击杀 ${w.kills}　·　灵石 ${w.material}`,
+      WORLD_W / 2,
+      WORLD_H / 2 + 46,
+    );
+    ctx.fillStyle = "rgba(232,226,214,0.45)";
+    ctx.fillText("按 R 转世重修", WORLD_W / 2, WORLD_H / 2 + 80);
+  }
+
+  if (w.phase === "win") {
+    ctx.fillStyle = "rgba(26,22,10,0.62)";
+    ctx.fillRect(0, 0, WORLD_W, WORLD_H);
+
+    ctx.save();
+    ctx.translate(WORLD_W / 2, WORLD_H / 2 - 16);
+    const s = 1 + Math.sin(time * 2) * 0.02;
+    ctx.scale(s, s);
+    ctx.strokeStyle = "rgba(200,162,74,0.9)";
+    ctx.lineWidth = 3;
+    ctx.strokeRect(-96, -44, 192, 88);
+    ctx.restore();
+
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = `300 46px ${FONT}`;
+    ctx.fillStyle = "#e8c877";
+    ctx.fillText("八 劫 已 渡", WORLD_W / 2, WORLD_H / 2 - 20);
+
+    ctx.font = `500 16px ${FONT}`;
+    ctx.fillStyle = "rgba(232,226,214,0.65)";
+    ctx.fillText(
+      `击杀 ${w.kills}　·　灵石 ${w.material}　·　均伤 ${w.avgDps.toFixed(1)}`,
+      WORLD_W / 2,
+      WORLD_H / 2 + 46,
+    );
+    ctx.fillStyle = "rgba(232,226,214,0.45)";
+    ctx.fillText("按 R 再来一世", WORLD_W / 2, WORLD_H / 2 + 80);
+  }
+
+  void TAU;
+}

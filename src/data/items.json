@@ -1,0 +1,180 @@
+{
+  "version": "0.1",
+  "note": "category: pill 丹药（消耗）| material 灵材（永久可叠）| daoMark 道纹（机制）| accessory 配饰（可带负面）。effect 的键与 balance.player 同名，*Pct 为百分点。",
+
+  "items": [
+    {
+      "id": "zhuji_pill", "name": "筑基丹", "category": "pill", "tier": 1, "price": 14, "consume": true,
+      "effect": { "maxHp": 15 }, "curse": 0,
+      "desc": "最寻常的筑基丹，吃了气血厚一分。"
+    },
+    {
+      "id": "xisui_pill", "name": "洗髓丹", "category": "pill", "tier": 1, "price": 15, "consume": true,
+      "effect": { "damagePct": 8, "maxHp": -5 }, "curse": 0,
+      "desc": "洗筋伐髓，术法更利，代价是根基薄了一线。"
+    },
+    {
+      "id": "bigu_pill", "name": "辟谷丹", "category": "pill", "tier": 1, "price": 12, "consume": true,
+      "effect": { "regen": 2 }, "curse": 0,
+      "desc": "服后不知饥，气血缓缓自生。"
+    },
+    {
+      "id": "yijing_pill", "name": "易经丹", "category": "pill", "tier": 2, "price": 26, "consume": true,
+      "effect": { "elemental": 10 }, "curse": 0,
+      "desc": "换经易脉，五行之力顺手许多。"
+    },
+    {
+      "id": "xingshen_pill", "name": "醒神丹", "category": "pill", "tier": 1, "price": 15, "consume": true,
+      "effect": { "luck": 15 }, "curse": 0,
+      "desc": "神识一清，运气似乎也顺了。"
+    },
+    {
+      "id": "cuiti_pill", "name": "淬体丹", "category": "pill", "tier": 2, "price": 22, "consume": true,
+      "effect": { "armor": 3, "speedPct": -3 }, "curse": 0,
+      "desc": "皮肉淬得硬了，人也沉了。"
+    },
+    {
+      "id": "fengxing_pill", "name": "风行丹", "category": "pill", "tier": 2, "price": 20, "consume": true,
+      "effect": { "speedPct": 12, "armor": -1 }, "curse": 0,
+      "desc": "脚下生风，可惜护体薄了一层。"
+    },
+    {
+      "id": "powang_pill", "name": "破妄丹", "category": "pill", "tier": 2, "price": 24, "consume": true,
+      "effect": { "crit": 8 }, "curse": 0,
+      "desc": "看破虚妄，出手更容易落在要害。"
+    },
+    {
+      "id": "xuming_pill", "name": "续命丹", "category": "pill", "tier": 3, "price": 55, "consume": true,
+      "effect": { "revive": 1 }, "curse": 0,
+      "desc": "本波身死可原地还魂一次，只此一枚。"
+    },
+    {
+      "id": "xiye_pill", "name": "洗业丹", "category": "pill", "tier": 3, "price": 45, "consume": true,
+      "effect": { "curse": -3 }, "curse": 0,
+      "desc": "洗去三分业障，代价是散财。"
+    },
+
+    {
+      "id": "xuantie", "name": "玄铁", "category": "material", "tier": 1, "price": 12, "consume": false,
+      "effect": { "armor": 2 }, "curse": 0,
+      "desc": "沉重的一块黑铁，护体罡气更足。"
+    },
+    {
+      "id": "hanyu", "name": "寒玉", "category": "material", "tier": 2, "price": 28, "consume": false,
+      "effect": { "elemental": 6, "slowOnHitPct": 10 }, "curse": 0,
+      "desc": "握在手里凉到骨头，出手自带一丝迟缓。"
+    },
+    {
+      "id": "longjin", "name": "龙筋", "category": "material", "tier": 2, "price": 26, "consume": false,
+      "effect": { "melee": 8 }, "curse": 0,
+      "desc": "一段龙筋缠在腕上，近身发力更沉。"
+    },
+    {
+      "id": "fengyu", "name": "凤羽", "category": "material", "tier": 2, "price": 24, "consume": false,
+      "effect": { "dodge": 4 }, "curse": 0,
+      "desc": "一片凤羽别在衣襟，身法轻了四分。"
+    },
+    {
+      "id": "leijimu", "name": "雷击木", "category": "material", "tier": 2, "price": 30, "consume": false,
+      "effect": { "attackSpeed": 5, "thunderOnHit": 1 }, "curse": 0,
+      "desc": "被雷劈过的老木，出手快，偶尔带电。"
+    },
+    {
+      "id": "taisui", "name": "太岁", "category": "material", "tier": 2, "price": 32, "consume": false,
+      "effect": { "maxHp": 20, "regen": 1 }, "curse": 0,
+      "desc": "一团肉乎乎的太岁，供在行囊里，气血自生。"
+    },
+    {
+      "id": "zizhi", "name": "紫芝", "category": "material", "tier": 3, "price": 48, "consume": false,
+      "effect": { "lifesteal": 1 }, "curse": 0,
+      "desc": "千年紫芝，噬灵一脉的根基。"
+    },
+    {
+      "id": "xueshen", "name": "血参", "category": "material", "tier": 2, "price": 30, "consume": false,
+      "effect": { "damagePct": 6, "regen": -1 }, "curse": 0,
+      "desc": "血气极盛，术威大涨，却也堵了回春。"
+    },
+    {
+      "id": "lingxijiao", "name": "灵犀角", "category": "material", "tier": 2, "price": 26, "consume": false,
+      "effect": { "rangePct": 10 }, "curse": 0,
+      "desc": "犀角通灵，器长延伸一成。"
+    },
+    {
+      "id": "xirang", "name": "息壤", "category": "material", "tier": 3, "price": 50, "consume": false,
+      "effect": { "harvesting": 12 }, "curse": 0,
+      "desc": "一小捧九天息壤，种什么长什么。"
+    },
+
+    {
+      "id": "taiji_mark", "name": "太极纹", "category": "daoMark", "tier": 3, "price": 70, "consume": false,
+      "effect": { "damageToShieldPct": 20, "shieldDuration": 3 }, "curse": 0,
+      "desc": "受创转化护盾，两仪倒转，伤自成防。"
+    },
+    {
+      "id": "thunder_mark", "name": "雷纹", "category": "daoMark", "tier": 3, "price": 65, "consume": false,
+      "effect": { "everyNthHit": 4, "thunderDamagePct": 60 }, "curse": 0,
+      "desc": "每第四次命中引来一道雷，落在敌群中央。"
+    },
+    {
+      "id": "devour_mark", "name": "噬纹", "category": "daoMark", "tier": 3, "price": 60, "consume": false,
+      "effect": { "healOnKillPct": 3 }, "curse": 0,
+      "desc": "杀一只，回三分气血。胃口很大。"
+    },
+    {
+      "id": "suppress_mark", "name": "镇纹", "category": "daoMark", "tier": 3, "price": 58, "consume": false,
+      "effect": { "knockbackBonusPct": 80, "knockedDamageBonusPct": 20 }, "curse": 0,
+      "desc": "一力压人，被推开的妖物受创更重。"
+    },
+    {
+      "id": "illusion_mark", "name": "幻纹", "category": "daoMark", "tier": 4, "price": 95, "consume": false,
+      "effect": { "afterimageOnDodge": 1, "tauntDuration": 1 }, "curse": 0,
+      "desc": "闪避成功留下一道残影，替你吸引一时。"
+    },
+    {
+      "id": "array_mark", "name": "阵纹", "category": "daoMark", "tier": 3, "price": 62, "consume": false,
+      "effect": { "autoTurretPerWave": 1, "turretPowerPct": 40 }, "curse": 0,
+      "desc": "开局脚下自生一枚虚阵，自动护主。"
+    },
+    {
+      "id": "greed_mark", "name": "贪纹", "category": "daoMark", "tier": 3, "price": 55, "consume": false,
+      "effect": { "materialDropPct": 30 }, "curse": 1,
+      "desc": "见财起意，灵石多三成，业障也添一分。"
+    },
+    {
+      "id": "void_mark", "name": "空纹", "category": "daoMark", "tier": 5, "price": 260, "consume": false,
+      "effect": { "slots": 1 }, "curse": 0,
+      "desc": "丹田凭空多开一窍。全坊市一年也未必见到一枚。"
+    },
+
+    {
+      "id": "huxin_mirror", "name": "护心镜", "category": "accessory", "tier": 2, "price": 26, "consume": false,
+      "effect": { "armor": 5, "speedPct": -5 }, "curse": 0,
+      "desc": "贴胸一面小镜，护得住要害，走路却沉了。"
+    },
+    {
+      "id": "storage_bag", "name": "储物袋", "category": "accessory", "tier": 3, "price": 60, "consume": false,
+      "effect": { "shopSlots": 1, "materialPct": -10 }, "curse": 0,
+      "desc": "能多摆一件货，但袋子压身，灵石收得少些。"
+    },
+    {
+      "id": "blood_orb", "name": "血魔珠", "category": "accessory", "tier": 3, "price": 70, "consume": false,
+      "effect": { "damagePct": 25 }, "curse": 1, "locks": { "regen": 0 },
+      "desc": "术威暴涨两成半，从此断了回春。"
+    },
+    {
+      "id": "demon_mirror_item", "name": "心魔镜", "category": "accessory", "tier": 4, "price": 90, "consume": false,
+      "effect": { "luck": 40, "shopGuaranteeTier": 4 }, "curse": 4,
+      "desc": "镜中有一张和你一样的脸。坊市必出一件仙品，业障添四。"
+    },
+    {
+      "id": "coin_string", "name": "铜钱串", "category": "accessory", "tier": 2, "price": 30, "consume": false,
+      "effect": { "materialDropPct": 20, "harvesting": -50 }, "curse": 0,
+      "desc": "一串旧钱，杀人越货格外来钱，正经采灵反倒荒废。"
+    },
+    {
+      "id": "whisk", "name": "拂尘", "category": "accessory", "tier": 2, "price": 28, "consume": false,
+      "effect": { "attackSpeed": 15, "crit": -10 }, "curse": 0,
+      "desc": "拂尘轻扫，出手极快，可惜不求要害。"
+    }
+  ]
+}

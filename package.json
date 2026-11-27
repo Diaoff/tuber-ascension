@@ -1,0 +1,21 @@
+{
+  "name": "lingshu-wendao",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "灵薯问道 · 修仙版土豆兄弟",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "validate": "python3 tools/validate_data.py",
+    "sim": "esbuild src/game/world.ts --bundle --format=esm --platform=node --outfile=.sim/world.mjs --log-level=error && node tools/sim.mjs",
+    "shot": "node tools/shot.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "playwright": "^1.49.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.0"
+  }
+}
