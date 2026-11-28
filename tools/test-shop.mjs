@@ -160,7 +160,7 @@ s = await snap();
 console.log("继续后", JSON.stringify({ phase: s.phase, wave: s.wave }));
 if (s.phase !== "wave" || s.wave !== 2) throw new Error("继续未进入下一波");
 
-// 灵窍满了：同款也要占窍，所以买不进；先合璧腾出灵窍，才买得进
+// 满窍时同款同阶：买进来就能当场合璧，窍位不增反减；非同款仍进不来
 const mergeSeq = await page.evaluate(async () => {
   const { WEAPONS } = await import("/src/config.ts");
   const w = window.__world;
@@ -177,51 +177,50 @@ const mergeSeq = await page.evaluate(async () => {
     kind: "weapon", id: def.id, name: def.name, tier: def.tier, price: 10,
     desc: def.desc, weapon: def, slots: def.slots,
   });
-  // 货架第 0 格 = 同款凡品 A（但满窍，买不进），第 1 格 = 另一件占 2 窍的
+  // 第 0 格 = 同款凡品 A（满窍也不拦，买进后当场合璧），第 1 格 = 非同款
   w.shop.slots = [mk(A), mk(D), null, null];
   w.shop.locked = [false, false, false, false];
 
   const mat0 = w.material;
-  const rBlocked = w.buy(0);
-  const blocked = { result: rBlocked, mat: w.material, mat0, tip: w.shopTip, count: w.weapons.length };
-
-  // 主动合璧：两件 A → 一件灵品，灵窍 6 → 4
-  const canMerge = w.canMergeAt(0);
-  const rMerge = w.mergeAt(0);
-  const merged = {
-    canMerge,
-    result: rMerge,
+  const rDupe = w.buy(0);
+  const dupe = {
+    result: rDupe,
+    mat: w.material,
+    mat0,
+    tip: w.shopTip,
     count: w.weapons.length,
     used: w.usedSlots,
-    top: w.weapons.find((it) => it.baseId === A.id)?.tier,
-    tip: w.shopTip,
+    top: Math.max(...w.weapons.filter((it) => it.baseId === A.id).map((it) => it.tier)),
   };
 
-  // 腾出灵窍后，同款 A（货架那件）买得进：4 + 2 = 6
-  const rBuy = w.buy(0);
-  const afterBuy = { result: rBuy, count: w.weapons.length, used: w.usedSlots, tip: w.shopTip };
-
-  // 又满 6 窍，再买非同款 D 必须被拦
+  // 买完仍是 6/6（三件各 2 窍），此时买非同款必须被拦
+  const usedFull = w.usedSlots;
   const rFull = w.buy(1);
-  const full = { result: rFull, mat: w.material, tip: w.shopTip };
-  return { used, blocked, merged, afterBuy, full };
+  const full = { used: usedFull, result: rFull, mat: w.material, tip: w.shopTip };
+
+  // 手动合璧仍可用：两件同款同阶并成下一品
+  w.weapons = [w.makeWeapon(A, 0.3), w.makeWeapon(A, 0.3)];
+  w.material = 200;
+  const canMerge = w.canMergeAt(0);
+  const rMerge = w.mergeAt(0);
+  const merged = { canMerge, result: rMerge, count: w.weapons.length, used: w.usedSlots, top: w.weapons[0]?.tier, tip: w.shopTip };
+  return { used, dupe, full, merged };
 });
-console.log("满窍/合璧/腾窍", JSON.stringify(mergeSeq));
+console.log("满窍/同款合璧", JSON.stringify(mergeSeq));
 if (mergeSeq.used !== 6) throw new Error(`满窍构造不对：used ${mergeSeq.used}`);
-if (mergeSeq.blocked.result !== "slots") throw new Error("满窍买同款也占窍，本该被拦");
-if (mergeSeq.blocked.mat !== mergeSeq.blocked.mat0) throw new Error("被拦时不应扣灵石");
-if (!/灵窍已满|灵窍不足/.test(mergeSeq.blocked.tip)) throw new Error("满窍提示文案不对：" + mergeSeq.blocked.tip);
-if (!mergeSeq.merged.canMerge) throw new Error("两件同款同阶应可合璧");
-if (mergeSeq.merged.result !== true) throw new Error("合璧失败：" + mergeSeq.merged.result);
-if (mergeSeq.merged.count !== 2) throw new Error("合璧后件数应少一件");
-if (mergeSeq.merged.used !== 4) throw new Error(`合璧后灵窍应降到 4，实际 ${mergeSeq.merged.used}`);
-if (mergeSeq.merged.top !== 2) throw new Error("合璧后应升到灵品");
-if (!/合璧/.test(mergeSeq.merged.tip)) throw new Error("合璧未给提示");
-if (mergeSeq.afterBuy.result !== "ok") throw new Error("腾窍后同款仍买不进");
-if (mergeSeq.afterBuy.used !== 6) throw new Error(`买进后应回到 6 窍，实际 ${mergeSeq.afterBuy.used}`);
-if (mergeSeq.afterBuy.count !== 3) throw new Error("买进后件数应为 3");
+if (mergeSeq.dupe.result !== "ok") throw new Error("满窍买同款应能买进, 实际 " + mergeSeq.dupe.result + " / " + mergeSeq.dupe.tip);
+if (!/合璧/.test(mergeSeq.dupe.tip)) throw new Error("满窍买同款应当场合璧，提示：" + mergeSeq.dupe.tip);
+if (mergeSeq.dupe.mat !== mergeSeq.dupe.mat0 - 10) throw new Error("买进应扣 10 灵石");
+if (mergeSeq.dupe.count !== 3) throw new Error(`应当场并掉一对（三件），实际 ${mergeSeq.dupe.count}`);
+if (mergeSeq.dupe.used !== 6) throw new Error(`买完仍应是 6 窍，实际 ${mergeSeq.dupe.used}`);
+if (mergeSeq.dupe.top !== 2) throw new Error("同款应升到灵品");
+if (mergeSeq.full.used !== 6) throw new Error(`补满窍构造不对：used ${mergeSeq.full.used}`);
 if (mergeSeq.full.result !== "slots") throw new Error("满窍买非同款应被拦");
-if (!/灵窍已满|灵窍不足/.test(mergeSeq.full.tip)) throw new Error("满窍提示文案不对");
+if (!/灵窍已满|灵窍不足/.test(mergeSeq.full.tip)) throw new Error("满窍提示文案不对：" + mergeSeq.full.tip);
+if (!mergeSeq.merged.canMerge) throw new Error("两件同款同阶应可手动合璧");
+if (mergeSeq.merged.result !== true) throw new Error("手动合璧失败");
+if (mergeSeq.merged.count !== 1 || mergeSeq.merged.used !== 2) throw new Error("手动合璧后应并成一件 2 窍");
+if (mergeSeq.merged.top !== 2) throw new Error("手动合璧后应升到灵品");
 
 console.log(errs.length ? errs : "NO_ERRORS");
 await browser.close();

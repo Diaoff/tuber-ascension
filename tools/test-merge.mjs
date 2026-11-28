@@ -1,5 +1,5 @@
 /**
- * 合璧冒烟：同款同阶不自动合，必须自己点「合璧」；占窍、连锁、UI 点击都要对。
+ * 合璧冒烟：同款同阶买进来当场合璧；已并存的仍可手动点「合璧」；占窍、连锁、UI 点击都要对。
  * 用法：node tools/test-merge.mjs [url]
  */
 import { chromium } from "playwright";
@@ -71,24 +71,36 @@ const putSword = (slot = 0) =>
     w.shop.locked[slot] = false;
   }, slot);
 
+const setTwoSwords = () =>
+  page.evaluate(async () => {
+    const { WEAPONS } = await import("/src/config.ts");
+    const w = window.__world;
+    const def = WEAPONS.find((x) => x.id === "peach_sword");
+    w.phase = "shop";
+    w.weapons = [w.makeWeapon(def, 0.3), w.makeWeapon(def, 0.3)];
+  });
+
 let list = await weapons();
 console.log("初始", JSON.stringify(list));
 if (list.length !== 1) throw new Error("初始应只有一把桃木剑");
 
-// 1) 买同款：不再自动合璧，两件同款同阶并存，占窍翻倍
+// 1) 买同款：买进来当场合璧，件数不增、窍位不增
 await putSword(0);
 console.log("购买同款:", await page.evaluate(() => window.__world.buy(0)));
 await page.waitForTimeout(120);
 list = await weapons();
 let st = await state();
 console.log("买第二把后", JSON.stringify({ list, used: st.used, canMerge0: st.canMerge0, tip: st.tip }));
-if (list.length !== 2) throw new Error("同款不该再自动合璧，应该并存两件");
-if (list[0].tier !== 1 || list[1].tier !== 1) throw new Error("两件都该是凡品");
-if (st.used !== 2) throw new Error(`两件凡品应占 2 窍，实际 ${st.used}`);
-if (!st.canMerge0) throw new Error("canMergeAt 应为真");
-if (!/合璧/.test(st.tip)) throw new Error("买入后应提示可合璧：" + st.tip);
+if (list.length !== 1) throw new Error("同款买进来应当场合璧成一件");
+if (list[0].tier !== 2) throw new Error("当场合璧应升到灵品，实际 " + list[0].tier);
+if (st.used !== 1) throw new Error(`合璧后仍占 1 窍，实际 ${st.used}`);
+if (!/合璧成/.test(st.tip)) throw new Error("买入应当场合璧并给提示：" + st.tip);
 
-// 2) 主动合璧：点卡片选中，再点「合璧」按钮
+// 2) 已并存的两件仍可手动合璧：点卡片选中，再点「合璧」按钮
+await setTwoSwords();
+await page.waitForTimeout(100);
+st = await state();
+if (!st.canMerge0) throw new Error("两件同款同阶应可手动合璧");
 await page.evaluate(async () => {
   const { sellRect } = await import("/src/render/shop-ui.ts");
   const r = sellRect(0);
@@ -121,28 +133,18 @@ if (st.used !== 1) throw new Error(`合璧占窍应回到 1，实际 ${st.used}`
 if (!/合璧/.test(st.tip)) throw new Error("合璧没给提示：" + st.tip);
 if (st.sel !== -1) throw new Error("合璧后应清掉选中态");
 
-// 3) 连锁：再攒两件凡品 → 合一次升灵品，与已有灵品自动续合到宝品
+// 3) 连锁：手里一把灵品，买两把凡品——第二把买入时自动合璧，再与灵品续合到宝品
 await putSword(0);
 await putSword(1);
 await page.evaluate(() => window.__world.buy(0));
 await page.evaluate(() => window.__world.buy(1));
 await page.waitForTimeout(120);
 list = await weapons();
-console.log("攒齐三件灵品前", JSON.stringify(list.map((x) => `${x.name}:${x.tier}`)));
 st = await state();
-const res = await page.evaluate(() => {
-  const w = window.__world;
-  const i = w.weapons.findIndex((_, k) => w.canMergeAt(k));
-  console.log("可合璧位", i, w.weapons.map((x) => x.tier));
-  return i >= 0 ? w.mergeAt(i) : false;
-});
-await page.waitForTimeout(120);
-list = await weapons();
-st = await state();
-console.log("连锁合璧", JSON.stringify({ res, list: list.map((x) => `${x.name}:${x.tier}`), tip: st.tip, used: st.used }));
+console.log("连锁合璧", JSON.stringify({ list: list.map((x) => `${x.name}:${x.tier}`), tip: st.tip, used: st.used }));
 if (list.length !== 1) throw new Error("连锁后应只剩一件");
 if (list[0].tier !== 3) throw new Error(`连锁应到宝品，实际 ${list[0].tier}`);
-if (!/连合 2 次/.test(st.tip)) throw new Error("连锁提示不对：" + st.tip);
+if (!/宝品/.test(st.tip)) throw new Error("连锁提示不对：" + st.tip);
 
 // 4) 战场里不给合：phase wave 时 mergeAt 应拒绝
 await page.evaluate(() => {

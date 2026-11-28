@@ -1144,6 +1144,7 @@ export class World {
 
   buy(index: number): BuyResult {
     if (this.phase !== "shop") return "empty";
+    let mergedName = "";
     const good: ShopGood | null = this.shop.slots[index] ?? null;
     if (!good) return "empty";
     if (this.material < good.price) {
@@ -1156,9 +1157,16 @@ export class World {
         return "empty";
       }
       const need = good.slots ?? 1;
-      // 合璧改成主动操作后，同款同阶也要真占窍：满窍就是买不进，
-      // 想升级得先自己合一次，把两件并成一件
-      if (this.usedSlots + need > this.slotLimit) {
+      // 手里已有同款同阶时，买进来就能当场合璧（两件并一件，窍反而变少），
+      // 所以这种买法不吃窍位——否则满窍时连「买来合」的机会都没有
+      const dupeIdx =
+        good.weapon && good.tier < MERGE_MAX_TIER
+          ? this.weapons.findIndex(
+              (it) => it.baseId === good.id && it.tier === good.tier,
+            )
+          : -1;
+      const realNeed = dupeIdx >= 0 ? 0 : need;
+      if (this.usedSlots + realNeed > this.slotLimit) {
         const free = this.slotLimit - this.usedSlots;
         this.setTip(
           free <= 0
@@ -1170,6 +1178,13 @@ export class World {
       if (good.weapon) {
         this.weapons.push(this.makeWeapon(good.weapon, 0.3));
         this.noteCodex("weapons", good.id);
+        // 同款同阶：当场并成下一品，省掉「买了还得再点一次」的一步
+        if (dupeIdx >= 0) {
+          const idx = this.weapons.length - 1;
+          if (this.mergeAt(idx)) {
+            mergedName = this.weapons[this.weapons.length - 1]?.def.name ?? "";
+          }
+        }
       }
     } else if (good.item) {
       // 道纹 / 配饰：买定离手。属性、链接规则、回调一次性挂上
@@ -1197,14 +1212,16 @@ export class World {
 
     this.shop.sellSelect = -1;
     const curseNote = good.curse ? `（受业障 · ${good.curse.name}）` : "";
-    // 不自动合璧：只提示「现在手里凑齐了两件同款，去已装法宝里手动合」
+    // 同款同阶已经在上面当场合璧；这里只处理「手里原本就有一对、还没合」的提示
     const canPair = good.kind === "weapon" && !!good.id
       && good.tier < MERGE_MAX_TIER
       && this.weapons.some((it) => it.baseId === good.id && it.tier === good.tier);
     this.setTip(
-      canPair
-        ? `已购得 ${good.name}${curseNote} · 可在已装法宝里合璧`
-        : `已购得 ${good.name}${curseNote}`,
+      mergedName
+        ? `已购得 ${good.name}${curseNote} · 合璧成 ${mergedName}`
+        : canPair
+          ? `已购得 ${good.name}${curseNote} · 可在已装法宝里合璧`
+          : `已购得 ${good.name}${curseNote}`,
     );
     return "ok";
   }
