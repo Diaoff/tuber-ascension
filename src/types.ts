@@ -80,6 +80,30 @@ export interface Slash {
   crit: boolean;
 }
 
+/** 延迟结算的一击（三才剑的三段） */
+export interface PendingHit {
+  t: number;
+  enemy: EnemyEntity;
+  dmg: number;
+  element: string;
+  crit: boolean;
+}
+
+/** 剑阵（诛仙剑）：一个落点，按间隔结算多段伤害 */
+export interface SwordArray {
+  x: number;
+  y: number;
+  radius: number;
+  ticks: number;
+  done: number;
+  interval: number;
+  timer: number;
+  dmg: number;
+  element: string;
+  life: number;
+  maxLife: number;
+}
+
 export interface Floater {
   x: number;
   y: number;

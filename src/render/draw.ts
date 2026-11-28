@@ -33,6 +33,7 @@ export function drawWorld(
   drawBackground(ctx);
   drawLoots(ctx, w);
   drawTelegraphs(ctx, w, time);
+  drawSwordArrays(ctx, w);
   drawBursts(ctx, w);
   for (const e of w.enemies) drawEnemy(ctx, e, time);
   drawProjectiles(ctx, w);
@@ -544,6 +545,50 @@ function drawEnemy(
   }
 
   ctx.restore();
+}
+
+function drawSwordArrays(ctx: CanvasRenderingContext2D, w: World): void {
+  for (const a of w.arrays) {
+    const k = Math.max(0, a.life / a.maxLife);
+    const grow = 0.88 + 0.12 * (1 - k);
+    ctx.save();
+    // 外阵圈
+    ctx.globalAlpha = 0.9 * Math.min(1, k * 2.2);
+    ctx.strokeStyle = "rgba(200,176,255,1)";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(a.x, a.y, a.radius * grow, 0, TAU);
+    ctx.stroke();
+    // 内阵圈
+    ctx.globalAlpha = 0.55 * k;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(a.x, a.y, a.radius * 0.6 * grow, 0, TAU);
+    ctx.stroke();
+    // 放射剑影，随段数旋转
+    ctx.globalAlpha = 0.75 * k;
+    ctx.lineWidth = 2;
+    const spin = a.done * 0.24;
+    for (let i = 0; i < 8; i++) {
+      const ang = (i / 8) * TAU + spin;
+      const r1 = a.radius * 0.32;
+      const r2 = a.radius * (0.62 + 0.32 * k);
+      ctx.beginPath();
+      ctx.moveTo(a.x + Math.cos(ang) * r1, a.y + Math.sin(ang) * r1);
+      ctx.lineTo(a.x + Math.cos(ang) * r2, a.y + Math.sin(ang) * r2);
+      ctx.stroke();
+    }
+    // 已落段：中心一道竖向剑光柱
+    if (a.done > 0) {
+      const frac = a.done / a.ticks;
+      const g = ctx.createLinearGradient(a.x, a.y - 260, a.x, a.y + 40);
+      g.addColorStop(0, "rgba(200,180,255,0)");
+      g.addColorStop(1, `rgba(214,196,255,${0.45 * frac})`);
+      ctx.fillStyle = g;
+      ctx.fillRect(a.x - 10, a.y - 260, 20, 300);
+    }
+    ctx.restore();
+  }
 }
 
 function drawSlashes(ctx: CanvasRenderingContext2D, w: World): void {

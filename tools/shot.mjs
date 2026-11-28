@@ -32,21 +32,27 @@ if (process.env.TITLE !== "1") {
   await page.evaluate((c) => window.__world.startRun(c), process.env.TITLE_CHAR || "tulingzi");
 }
 
-if (process.env.GIVE === "1") {
+if (process.env.GIVE) {
   await page.waitForTimeout(200);
-  await page.evaluate(async () => {
+  const ids =
+    process.env.GIVE === "1"
+      ? ["peach_sword", "peach_sword", "spirit_bow", "fire_talisman", "bronze_bell"]
+      : process.env.GIVE.split(",").map((x) => x.trim()).filter(Boolean);
+  const waveNum = Number(process.env.WAVE || 6);
+  const keepMerge = !!process.env.KEEPMERGE;
+  await page.evaluate(async ({ list, wave, keep }) => {
     const { WEAPONS } = await import("/src/config.ts");
     const w = window.__world;
     w.weapons = [];
-    for (const id of ["peach_sword", "peach_sword", "spirit_bow", "fire_talisman", "bronze_bell"]) {
+    for (const id of list) {
       const def = WEAPONS.find((x) => x.id === id);
       if (def && w.usedSlots + def.slots <= w.slotLimit) {
         w.weapons.push({ def, cd: 0.2, baseId: def.id, baseName: def.name, tier: def.tier });
       }
     }
-    if (typeof w.tryMergeAll === "function") w.tryMergeAll();
-    w.startWave(6);
-  });
+    if (!keep && typeof w.tryMergeAll === "function") w.tryMergeAll();
+    w.startWave(wave);
+  }, { list: ids, wave: waveNum, keep: keepMerge });
   const chk = await page.evaluate(() => ({ wave: window.__world.wave, n: window.__world.weapons.length }));
   console.log("GIVE ->", JSON.stringify(chk));
 }
@@ -121,7 +127,52 @@ if (process.env.INSIGHT === "1") {
   await page.waitForTimeout(200);
 }
 
-await page.waitForTimeout(Math.max(0, wait - 2700));
+// CASTPIERCE=1：把三个敌人摆成一条线，强制暴击，抓青霜剑的贯穿刀光
+if (process.env.CASTPIERCE === "1") {
+  await page.waitForTimeout(Math.max(0, wait - 2700 - 700));
+  const tag = await page.evaluate(async () => {
+    const { WEAPONS } = await import("/src/config.ts");
+    const w = window.__world;
+    const def = WEAPONS.find((x) => x.id === "frost_sword");
+    if (w.enemies.length < 2) return "no-target";
+    w.stats.crit = 100;
+    const px = w.player.x;
+    const py = w.player.y;
+    w.enemies.slice(0, 3).forEach((e, i) => {
+      e.x = px + 110 + i * 110;
+      e.y = py + (i === 2 ? -10 : 4);
+      e.speed = 0;
+    });
+    w.swordStrike(def, w.enemies[0]);
+    return "ok";
+  });
+  console.log("PIERCE ->", tag);
+  await page.waitForTimeout(70);
+} else {
+// CASTARRAY=1：手动起一座诛仙剑阵，专门抓阵的形态
+if (process.env.CASTARRAY === "1") {
+  await page.waitForTimeout(Math.max(0, wait - 2700 - 700));
+  const tag = await page.evaluate(async () => {
+    const { WEAPONS } = await import("/src/config.ts");
+    const w = window.__world;
+    const def = WEAPONS.find((x) => x.id === "immortal_slayer");
+    const t = w.enemies
+      .slice()
+      .sort(
+        (a, b) =>
+          (a.x - w.player.x) ** 2 + (a.y - w.player.y) ** 2 -
+          ((b.x - w.player.x) ** 2 + (b.y - w.player.y) ** 2),
+      )[0];
+    if (!t) return "no-target";
+    w.castSwordArray(def, t);
+    return "ok";
+  });
+  console.log("ARRAY ->", tag);
+  await page.waitForTimeout(320);
+} else {
+  await page.waitForTimeout(Math.max(0, wait - 2700));
+}
+}
 if (holdKey) {
   await page.keyboard.down(holdKey);
   await page.waitForTimeout(1200);

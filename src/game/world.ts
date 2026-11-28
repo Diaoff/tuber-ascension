@@ -22,8 +22,10 @@ import type {
   Player,
   Projectile,
   ShopGood,
+  PendingHit,
   ShopState,
   Slash,
+  SwordArray,
   WeaponInstance,
 } from "../types";
 
@@ -91,6 +93,10 @@ export class World {
   minions: Minion[] = [];
   bursts: Burst[] = [];
   bossShots: BossShot[] = [];
+  /** 三才剑等待结算的后两段 */
+  pending: PendingHit[] = [];
+  /** 诛仙剑落下的剑阵 */
+  arrays: SwordArray[] = [];
 
   shop: ShopState = createShop();
   shopTip = "";
@@ -136,6 +142,8 @@ export class World {
     this.minions = [];
     this.bursts = [];
     this.bossShots = [];
+    this.pending = [];
+    this.arrays = [];
     this.weapons = [];
     this.spawned = 0;
     this.spawnTimer = 0;
@@ -573,9 +581,16 @@ export class World {
 
     inst.cd = def.cooldown / (1 + (this.stats.attackSpeed ?? 0) / 100);
 
+    // 诛仙剑是蓄力剑阵，出手间隔取蓄力时间与冷却的较大者
+    if (def.special?.type === "burstArray") {
+      inst.cd = Math.max(def.special.chargeTime ?? 2, def.cooldown) / (1 + (this.stats.attackSpeed ?? 0) / 100);
+      this.castSwordArray(def, target);
+      return;
+    }
+
     switch (def.class) {
       case "sword":
-        this.meleeStrike(def, target, false);
+        this.swordStrike(def, target);
         break;
       case "blade":
         this.meleeStrike(def, target, true);
@@ -636,6 +651,109 @@ export class World {
         color: "rgba(255,240,210,0.5)",
       });
     }
+  }
+
+  /** 剑类出手：普通剑单劈、青霜剑暴击贯穿、三才剑三段 */
+  private swordStrike(def: WeaponDef, target: EnemyEntity): void {
+    const sp = def.special;
+    const px = this.player.x;
+    const py = this.player.y;
+    const baseAng = Math.atan2(target.y - py, target.x - px);
+
+    if (sp?.type === "multiHit") {
+      const count = sp.count ?? 3;
+      const falloff = sp.falloff ?? 0.85;
+      let dmg = this.rollDamage(def, target, this.rollCrit(def));
+      this.dealSwordHit(target, dmg, false, def.element, baseAng);
+      for (let i = 1; i < count; i++) {
+        dmg *= falloff;
+        this.pending.push({ t: 0.07 * i, enemy: target, dmg, element: def.element, crit: false });
+      }
+      this.hitStop = 0.026;
+      return;
+    }
+
+    const crit = this.rollCrit(def);
+    const dmg = this.rollDamage(def, target, crit);
+    this.dealSwordHit(target, dmg, crit, def.element, baseAng);
+
+    // 青霜剑：暴击时顺着剑势穿透，连带目标身后的敌人
+    if (crit && sp?.type === "pierceOnCrit") {
+      const dx = target.x - px;
+      const dy = target.y - py;
+      const l = Math.hypot(dx, dy) || 1;
+      const hits: { e: EnemyEntity; along: number }[] = [];
+      for (const e of this.enemies) {
+        if (e === target || e.hp <= 0) continue;
+        const ex = e.x - px;
+        const ey = e.y - py;
+        const along = (ex * dx + ey * dy) / l;
+        const perp = Math.abs(ex * dy - ey * dx) / l;
+        if (along > 0 && perp < 46 + e.r * 0.5) hits.push({ e, along });
+      }
+      hits.sort((a, b) => a.along - b.along);
+      const n = Math.min(sp.count ?? 2, hits.length);
+      let tipX = target.x;
+      let tipY = target.y;
+      for (let i = 0; i < n; i++) {
+        const h = hits[i];
+        this.applyHit(h.e, dmg * (sp.ratio ?? 0.6), false, def.element);
+        tipX = h.e.x;
+        tipY = h.e.y;
+      }
+      if (n > 0) {
+        this.slashes.push({ x1: px, y1: py, x2: tipX, y2: tipY, life: 0.18, maxLife: 0.18, crit: true });
+        this.bursts.push({
+          x: target.x,
+          y: target.y,
+          r: 36,
+          life: 0.2,
+          maxLife: 0.2,
+          color: "rgba(170,225,255,0.55)",
+        });
+      }
+    }
+  }
+
+  /** 打出一记剑光并结算伤害 */
+  private dealSwordHit(target: EnemyEntity, dmg: number, crit: boolean, element: string, ang: number): void {
+    this.applyHit(target, dmg, crit, element);
+    const len = 30;
+    this.slashes.push({
+      x1: this.player.x - Math.cos(ang) * 8,
+      y1: this.player.y - Math.sin(ang) * 8,
+      x2: target.x + Math.cos(ang) * len,
+      y2: target.y + Math.sin(ang) * len,
+      life: 0.14,
+      maxLife: 0.14,
+      crit,
+    });
+    this.shake = Math.max(this.shake, crit ? 6 : 2);
+  }
+
+  /** 诛仙剑：在目标头顶落下一座剑阵，四段齐落 */
+  private castSwordArray(def: WeaponDef, target: EnemyEntity): void {
+    const sp = def.special;
+    const radius = sp?.radius ?? 320;
+    const ticks = sp?.ticks ?? 4;
+    const interval = 0.22;
+    const life = ticks * interval + 0.5;
+
+    this.arrays.push({
+      x: target.x,
+      y: target.y,
+      radius,
+      ticks,
+      done: 0,
+      interval,
+      timer: 0.16,
+      dmg: this.rollDamage(def, target, false) * (sp?.damageRatio ?? 0.7),
+      element: def.element,
+      life,
+      maxLife: life,
+    });
+    this.shake = Math.max(this.shake, 5);
+    this.setTip("诛仙剑 · 阵起");
   }
 
   private castShell(def: WeaponDef, target: EnemyEntity): void {
@@ -1366,6 +1484,39 @@ export class World {
   }
 
   private updateFx(dt: number): void {
+    // 三才剑后两段：到点再打，目标死了就作废
+    for (const p of this.pending) {
+      p.t -= dt;
+      if (p.t <= 0 && p.enemy.hp > 0) {
+        const ang = Math.atan2(p.enemy.y - this.player.y, p.enemy.x - this.player.x);
+        this.dealSwordHit(p.enemy, p.dmg, p.crit, p.element, ang);
+      }
+    }
+    this.pending = this.pending.filter((p) => p.t > 0);
+
+    // 剑阵：按间隔落段，段数打完自然消散
+    for (const a of this.arrays) {
+      a.life -= dt;
+      a.timer -= dt;
+      if (a.timer <= 0 && a.done < a.ticks) {
+        a.timer = a.interval;
+        a.done += 1;
+        for (const e of this.enemies) {
+          if (e.hp <= 0) continue;
+          if (dist(e.x, e.y, a.x, a.y) < a.radius) this.applyHit(e, a.dmg, false, a.element);
+        }
+        this.bursts.push({
+          x: a.x,
+          y: a.y,
+          r: a.radius * (0.55 + 0.45 * (a.done / a.ticks)),
+          life: 0.28,
+          maxLife: 0.28,
+          color: "rgba(190,165,255,0.42)",
+        });
+      }
+    }
+    this.arrays = this.arrays.filter((a) => a.life > 0);
+
     for (const s of this.slashes) s.life -= dt;
     this.slashes = this.slashes.filter((s) => s.life > 0);
 
