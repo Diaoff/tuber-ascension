@@ -5,7 +5,16 @@ import { drawWorld } from "./render/draw";
 import { drawHud } from "./render/hud";
 import { drawShop, hitTest } from "./render/shop-ui";
 import { drawInsight, hitInsight } from "./render/insight-ui";
-import { drawTitle, hitTalent, hitTitle, TITLE_IDS } from "./render/title-ui";
+import {
+  drawTitle,
+  hitPageArrow,
+  hitTalent,
+  hitTitle,
+  pageIds,
+  setTitlePage,
+  TITLE_IDS,
+  titlePage,
+} from "./render/title-ui";
 
 const canvas = document.getElementById("game") as HTMLCanvasElement;
 const ctx = canvas.getContext("2d")!;
@@ -110,7 +119,10 @@ window.addEventListener("keydown", (e) => {
   }
   if (world.phase === "title") {
     const n = Number(e.key);
-    if (n >= 1 && n <= TITLE_IDS.length) world.startRun(TITLE_IDS[n - 1]);
+    if (n >= 1 && n <= pageIds().length) world.startRun(pageIds()[n - 1]);
+    if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+      setTitlePage(titlePage() + (e.key === "ArrowLeft" ? -1 : 1));
+    }
   }
 });
 
@@ -128,6 +140,11 @@ canvas.addEventListener("pointerdown", (e) => {
     const tal = hitTalent(p.x, p.y);
     if (tal) {
       world.buyTalent(tal);
+      return;
+    }
+    const turn = hitPageArrow(p.x, p.y);
+    if (turn !== 0) {
+      setTitlePage(titlePage() + turn);
       return;
     }
     const idx = hitTitle(p.x, p.y);

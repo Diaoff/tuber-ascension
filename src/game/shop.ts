@@ -87,12 +87,18 @@ export function availableWeapons(classes: string[] | null, wave: number): string
   );
 }
 
-function pickGood(used: Set<string>, pool: string[]): ShopGood | null {
+function pickGood(used: Set<string>, pool: string[], noWeapon = false): ShopGood | null {
   for (let attempt = 0; attempt < 14; attempt++) {
     const r = Math.random();
     let good: ShopGood | null = null;
 
-    if (r < 0.62) {
+    if (noWeapon) {
+      // 无序（散修）：坊市只卖丹药灵材，法宝全靠「每劫随机」
+      const it = r < 0.7
+        ? PILLS[Math.floor(Math.random() * PILLS.length)]
+        : MATERIALS[Math.floor(Math.random() * MATERIALS.length)];
+      good = it ? fromItem(it.id) : null;
+    } else if (r < 0.62) {
       const id = pool[Math.floor(Math.random() * pool.length)];
       good = fromWeapon(id);
     } else if (r < 0.80) {
@@ -133,6 +139,8 @@ export function fillShop(
     luck?: number;
     /** 劫主波必开黑市，其余按概率 */
     bossWave?: boolean;
+    /** 坊市不出法宝（no_shop_weapon） */
+    noWeapon?: boolean;
   } = {},
 ): void {
   const keep: (ShopGood | null)[] = [];
@@ -160,13 +168,13 @@ export function fillShop(
       slots.push(g);
       locked.push(true);
     } else {
-      slots.push(pickGood(used, pool));
+      slots.push(pickGood(used, pool, opts.noWeapon));
       locked.push(false);
     }
   }
 
   // 保底：首两劫若一件法宝都没有，强塞一把，避免开局无从构建
-  if (opts.guaranteeWeapon) {
+  if (opts.guaranteeWeapon && !opts.noWeapon) {
     const hasWeapon = slots.some((g, i) => g !== null && locked[i] === false && g.kind === "weapon");
     if (!hasWeapon) {
       const used2 = new Set<string>(slots.filter(Boolean).map((g) => g!.id));

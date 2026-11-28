@@ -207,7 +207,9 @@ function shopStep(w) {
 
 function run() {
   const w = new World();
-  w.startRun(CHAR);
+  // 仿真不读浏览器存档，meta 全空；这里直接开满道行，免得解锁门槛把白狐/诸葛挡在外面
+  w.meta.daohen = 9999;
+  if (!w.startRun(CHAR)) throw new Error(`sim: 道体 ${CHAR} 未解锁`);
   let t = 0;
   let lastWave = w.wave;
   let lastPhase = w.phase;

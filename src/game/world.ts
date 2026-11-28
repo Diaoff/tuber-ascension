@@ -7,13 +7,15 @@ import {
   REALMS,
   realmIndexForWave,
   enemyById,
+  charUnlockCost,
+  isCharUnlocked,
   parseRuleClasses,
   waveByNum,
   weaponById,
 } from "../config";
 import type { CharacterDef, InsightDef, WaveDef, WeaponDef } from "../config";
 import { clamp, dist, pickWeighted, rand, randInt } from "../core/util";
-import { createShop, fillShop, shopSlotCount } from "./shop";
+import { availableWeapons, createShop, fillShop, shopSlotCount } from "./shop";
 import {
   MetaState,
   TALENTS,
@@ -158,6 +160,8 @@ export class World {
   /** 悟道三选一候选 */
   insightOptions: InsightDef[] = [];
   private regenAcc = 0;
+  /** 紫霄「暴击引雷」递归闸 */
+  private linking = false;
   bonuses: Record<string, number> = {};
 
   weapons: WeaponInstance[] = [];
@@ -221,12 +225,19 @@ export class World {
   }
 
   /** 选定道体并开一局 */
-  startRun(id: string): void {
+  startRun(id: string): boolean {
     const def = CHARACTERS.find((c) => c.id === id) ?? CHARACTER;
+    // 道行解锁：未达门槛不许入道
+    if (!isCharUnlocked(def, this.meta.daohen)) {
+      this.titleTip = `道行不足 · ${def.name} 需 ${charUnlockCost(def) ?? 0}`;
+      this.titleTipTimer = 2.4;
+      return false;
+    }
     this.charDef = def;
     this.characterId = def.id;
     this.allowedClasses = parseRuleClasses(def.rules);
     this.reset(true);
+    return true;
   }
 
   reset(start = false): void {
@@ -351,6 +362,101 @@ export class World {
     this.recomputeStats();
   }
 
+  // ------------------------------------------------------- 道体特性（rules / multipliers）
+
+  /** 读 multipliers 里的倍率，缺省 1 */
+  private charMult(key: string): number {
+    return this.charDef.multipliers?.[key] ?? 1;
+  }
+
+  private hasRule(name: string): boolean {
+    return (this.charDef.rules ?? []).includes(name);
+  }
+
+  /** 读「名字:数字」形式的规则，缺省取 dflt */
+  private ruleNum(name: string, dflt: number): number {
+    for (const r of this.charDef.rules ?? []) {
+      if (r.startsWith(name + ":")) {
+        const n = Number(r.slice(name.length + 1));
+        return Number.isFinite(n) ? n : dflt;
+      }
+    }
+    return dflt;
+  }
+
+  /** 暴击倍率：基线 × critDamage 倍率（白狐 2.5） */
+  private critMultiplier(): number {
+    return BALANCE.formulas.damage.critMultiplier * this.charMult("critDamage");
+  }
+
+  /** 紫霄：暴击时引一道雷打到最近的另一只妖（不递归） */
+  private thunderLink(e: EnemyEntity, dmg: number): void {
+    if (this.linking) return;
+    this.linking = true;
+    let best: EnemyEntity | null = null;
+    let bestD = 240 * 240;
+    for (const other of this.enemies) {
+      if (other.hp <= 0 || other === e) continue;
+      const d = (other.x - e.x) ** 2 + (other.y - e.y) ** 2;
+      if (d < bestD) {
+        bestD = d;
+        best = other;
+      }
+    }
+    if (best) {
+      this.slashes.push({
+        x1: e.x,
+        y1: e.y,
+        x2: best.x,
+        y2: best.y,
+        life: 0.16,
+        maxLife: 0.16,
+        crit: false,
+        color: "#bcd8ff",
+        weight: 1.1,
+      });
+      this.applyHit(best, dmg * 0.6, false, "metal");
+    }
+    this.linking = false;
+  }
+
+  /** 无序：每劫开局赌一把——空窍够就白得一件法宝，否则 +8 点属性 */
+  private grantRandomPerWave(): void {
+    if (!this.hasRule("random_per_wave")) return;
+    const free = this.slotLimit - this.usedSlots;
+    if (free > 0 && Math.random() < 0.5) {
+      const pool = availableWeapons(this.allowedClasses, this.wave);
+      if (pool.length) {
+        const def = weaponById(pool[randInt(0, pool.length - 1)]);
+        this.weapons.push(this.makeWeapon(def, 0.3));
+        this.floaters.push({
+          x: this.player.x,
+          y: this.player.y - 40,
+          text: `散修 · 拾得 ${def.name}`,
+          vy: -26,
+          size: 14,
+          life: 1.4,
+          maxLife: 1.4,
+          color: "#ffe08a",
+        });
+        return;
+      }
+    }
+    const keys = ["damagePct", "crit", "maxHpPct", "speedPct", "attackSpeed", "harvesting"];
+    const key = keys[randInt(0, keys.length - 1)];
+    this.applyEffect({ [key]: 8 });
+    this.floaters.push({
+      x: this.player.x,
+      y: this.player.y - 40,
+      text: `散修 · 顿悟 ${key} +8`,
+      vy: -26,
+      size: 14,
+      life: 1.4,
+      maxLife: 1.4,
+      color: "#9fe0c1",
+    });
+  }
+
   // ---------------------------------------------------------------- 合璧
 
   private makeWeapon(def: WeaponDef, cd = 0.3): WeaponInstance {
@@ -471,6 +577,28 @@ export class World {
     this.bossShots = [];
     this.bossTimer = cfg.boss ? BOSS_INTRO_DELAY : 0;
     this.bossSpawned = false;
+
+    // 紫霄：每劫开局自损气血（保底 1 点，不会自己把自己劈死）
+    const selfDmg = this.ruleNum("self_damage_per_wave", 0);
+    if (selfDmg > 0 && n > 1) {
+      const loss = Math.min(this.player.hp - 1, this.player.hp * selfDmg);
+      if (loss > 0) {
+        this.player.hp -= loss;
+        this.floaters.push({
+          x: this.player.x,
+          y: this.player.y - 46,
+          text: `引雷反噬 -${Math.round(loss)}`,
+          vy: -26,
+          size: 14,
+          life: 1.2,
+          maxLife: 1.2,
+          color: "#b9a6ff",
+        });
+      }
+    }
+
+    // 无序：每劫开局赌一把
+    this.grantRandomPerWave();
   }
 
   private endWave(): void {
@@ -538,6 +666,7 @@ export class World {
       wave: this.wave,
       luck: this.stats.luck ?? 0,
       bossWave: !!waveByNum(this.wave)?.boss,
+      noWeapon: this.hasRule("no_shop_weapon"),
     });
     this.shop.sellSelect = -1;
     this.shop.rerollCost = BALANCE.economy.rerollBase;
@@ -571,7 +700,15 @@ export class World {
       }
       if (good.weapon) this.weapons.push(this.makeWeapon(good.weapon, 0.3));
     } else if (good.effect) {
-      this.applyEffect(good.effect);
+      // 药老：丹药收益 ×1.5（只乘丹药，不乘灵材）
+      const pm = good.kind === "pill" ? this.charMult("pillEffect") : 1;
+      const eff =
+        pm === 1
+          ? good.effect
+          : Object.fromEntries(
+              Object.entries(good.effect).map(([k, v]) => [k, (v as number) * pm]),
+            );
+      this.applyEffect(eff);
     }
     this.material -= good.price;
     this.shop.slots[index] = null;
@@ -609,6 +746,7 @@ export class World {
       luck: this.stats.luck ?? 0,
       bossWave: !!waveByNum(this.wave)?.boss,
       guaranteeWeapon: this.wave <= 2,
+      noWeapon: this.hasRule("no_shop_weapon"),
     });
     this.shop.sellSelect = -1;
     return true;
@@ -1716,6 +1854,8 @@ export class World {
     const mirrors = Math.max(1, Number(sp.mirrors ?? 1));
     const alive = this.turrets.filter((t) => t.id === def.id).length;
     if (alive >= mirrors) return;
+    // 诸葛「max_turrets:4」：全场阵眼总数上限（不分款）
+    if (this.turrets.length >= this.ruleNum("max_turrets", Infinity)) return;
 
     const duration = Number(sp.duration ?? 6);
     const interval = Number(sp.interval ?? 0.6);
@@ -1789,7 +1929,7 @@ export class World {
     const ang = Math.atan2(target.y - t.y, target.x - t.x);
     const speed = 520;
     const crit = Math.random() * 100 < (this.stats.crit ?? 0) + t.critBonus;
-    const dmg = t.damage * (crit ? BALANCE.formulas.damage.critMultiplier : 1);
+    const dmg = t.damage * (crit ? this.critMultiplier() : 1);
     this.projectiles.push({
       kind: "bullet",
       x: t.x,
@@ -1880,7 +2020,7 @@ export class World {
         vx: Math.cos(ang) * speed,
         vy: Math.sin(ang) * speed,
         r: 5,
-        damage: b.damage * (crit ? BALANCE.formulas.damage.critMultiplier : 1),
+        damage: b.damage * (crit ? this.critMultiplier() : 1),
         crit,
         pierce: 0,
         life: 1.2,
@@ -1957,7 +2097,9 @@ export class World {
     if (sp && sp.type === "bonusVsTag" && enemy.tags.includes(sp.tag)) {
       dmg *= 1 + sp.value;
     }
-    if (crit) dmg *= BALANCE.formulas.damage.critMultiplier;
+    if (crit) dmg *= this.critMultiplier();
+    // 诸葛：自己手里能用的法宝只有六成威力（阵眼不吃这条，布阵的人不亲自砸）
+    dmg *= this.charMult("ownWeaponDamage");
     return dmg;
   }
 
@@ -2126,7 +2268,8 @@ export class World {
     e.flash = 0.15;
     this.totalDamage += dmg;
 
-    const ls = Math.min(0.15, (this.stats.lifesteal ?? 0) / 100);
+    const lsMult = this.charMult("lifesteal");
+    const ls = Math.min(0.15 * lsMult, ((this.stats.lifesteal ?? 0) / 100) * lsMult);
     if (ls > 0) {
       this.player.hp = Math.min(this.player.maxHp, this.player.hp + dmg * ls);
     }
@@ -2134,7 +2277,7 @@ export class World {
     const dx = e.x - this.player.x;
     const dy = e.y - this.player.y;
     const l = Math.hypot(dx, dy) || 1;
-    const kb = e.boss ? 22 : 150 * (18 / (e.r + 10));
+    const kb = (e.boss ? 22 : 150 * (18 / (e.r + 10))) * this.charMult("knockback");
     e.kx += (dx / l) * kb;
     e.ky += (dy / l) * kb;
 
@@ -2148,6 +2291,9 @@ export class World {
       maxLife: 0.72,
       size: crit ? 22 : 16,
     });
+
+    // 紫霄：暴击即引雷，打到最近另一只（伤害六成，不递归）
+    if (crit && this.hasRule("chain_thunder_on_crit")) this.thunderLink(e, dmg);
 
     if (e.hp <= 0) this.killEnemy(e);
   }

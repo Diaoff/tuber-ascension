@@ -59,6 +59,8 @@ export interface CharacterDef {
   id: string;
   name: string;
   title: string;
+  /** 解锁条件：default 或 daoguo:<道行> */
+  unlock?: string;
   slots: number;
   stats: Record<string, number>;
   locks: Record<string, number>;
@@ -97,6 +99,19 @@ export function realmIndexForWave(n: number): number {
 }
 
 export const CHARACTER = CHARACTERS.find((c) => c.id === "tulingzi")!;
+
+/** 道体解锁门槛；null 表示开局即可选 */
+export function charUnlockCost(def: CharacterDef): number | null {
+  const u = def.unlock;
+  if (!u || u === "default") return null;
+  const m = /^daoguo:(\d+)$/.exec(u);
+  return m ? Number(m[1]) : null;
+}
+
+export function isCharUnlocked(def: CharacterDef, daohen: number): boolean {
+  const cost = charUnlockCost(def);
+  return cost === null || daohen >= cost;
+}
 
 /** 解析 rules 里的 only_class:sword 这类限制，返回允许的 class 列表；无限制返回 null */
 export function parseRuleClasses(rules: string[] | undefined): string[] | null {
