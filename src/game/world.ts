@@ -27,7 +27,9 @@ import {
   talentLevel,
 } from "./meta";
 import type {
+  BossHazard,
   BossShot,
+  BossTele,
   CurseDeal,
   EnemyEntity,
   Floater,
@@ -186,6 +188,8 @@ export class World {
   minions: Minion[] = [];
   bursts: Burst[] = [];
   bossShots: BossShot[] = [];
+  /** 劫主留下的区域伤害（毒痕 / 血雨 / 雷暴环） */
+  hazards: BossHazard[] = [];
   /** 三才剑等待结算的后两段 */
   pending: PendingHit[] = [];
 
@@ -317,6 +321,7 @@ export class World {
     this.minions = [];
     this.bursts = [];
     this.bossShots = [];
+    this.hazards = [];
     this.pending = [];
     this.arrays = [];
     this.turrets = [];
@@ -634,6 +639,7 @@ export class World {
     this.barrages = [];
     this.rains = [];
     this.bossShots = [];
+    this.hazards = [];
     this.bossTimer = cfg.boss ? BOSS_INTRO_DELAY : 0;
     this.bossSpawned = false;
     this.gateLeft = 0;
@@ -1080,6 +1086,7 @@ export class World {
     for (const e of this.enemies) this.updateEnemy(e, dt);
     this.updateProjectiles(dt);
     this.updateBossShots(dt);
+    this.updateHazards(dt);
     this.updateMinions(dt);
     this.updateLoot(dt);
 
@@ -1117,7 +1124,11 @@ export class World {
     );
     const n = Math.min(perBatch, this.waveBudget - this.spawned);
     for (let i = 0; i < n; i++) this.spawnOne(cfg);
-    this.spawnTimer = cfg.interval;
+    // 劫主在场时压稀杂兵：劫主是主菜，杂兵只做干扰。
+    // 原来第 20 劫整场 48 只陪跑，玩家 DPS 全被杂兵吸走，90 秒打不动雷劫化身。
+    const bossAlive = this.enemies.some((e) => e.boss);
+    this.spawnTimer =
+      cfg.interval * (bossAlive ? (this.wave >= LAST_WAVE ? 2.0 : 1.6) : 1);
   }
 
   private spawnOne(cfg: WaveDef): void {
@@ -2198,6 +2209,7 @@ export class World {
     let bestD = range * range;
     for (const e of this.enemies) {
       if (e.hp <= 0) continue;
+      if (e.boss?.buried) continue;
       const d = (e.x - x) ** 2 + (e.y - y) ** 2;
       if (d < bestD) {
         bestD = d;
@@ -2384,6 +2396,8 @@ export class World {
   private applyHit(e: EnemyEntity, dmg: number, crit: boolean, element = ""): void {
     // 骨甲：非火属性伤害减半（数据表 brokenBy: fire）
     if (e.boss?.armored && element !== "fire") dmg *= 0.5;
+    // 弱点：打对属性 ×1.5（白骨 fire / 蜈蚣 thunder / 血魔 water）
+    if (element && (e.def.weakness ?? []).includes(element)) dmg *= 1.5;
 
     e.hp -= dmg;
     e.flash = 0.15;
@@ -2517,7 +2531,7 @@ export class World {
       dirY: 0,
       boss: {
         cd: 2.4,
-        tele: null,
+        teles: null,
         pattern: "summon",
         raged: false,
         armored: false,
@@ -2548,19 +2562,39 @@ export class World {
     });
   }
 
+  /** 劫主通用：出场、压迫、接触伤害、预警落地，然后按 id 分派招式 */
   private updateBoss(e: EnemyEntity, dt: number): void {
     const b = e.boss!;
+    const id = e.def.id;
     e.flash = Math.max(0, e.flash - dt);
     e.wobble += dt * 2;
     b.intro = Math.max(0, b.intro - dt);
 
     const p = this.player;
+
+    // 遁地：不露头、不吃索敌、不贴身，计时到点从玩家脚下钻出来
+    if (b.buried) {
+      b.burrow = Math.max(0, (b.burrow ?? 0) - dt);
+      if ((b.burrow ?? 0) <= 0) this.bossEmerge(e);
+      return;
+    }
+
     const dx = p.x - e.x;
     const dy = p.y - e.y;
     const d = Math.hypot(dx, dy) || 1;
 
-    // 贴身压迫：卡在 95~130 之间，近战够得着、又不至于一直贴脸
-    if (b.intro <= 0 && !b.tele) {
+    if (b.intro <= 0) b.age += dt;
+    const pct = e.hp / e.maxHp;
+    // 骨甲只有白骨道人有；其余劫主的压迫感靠招式给，不靠减伤
+    b.armored = id === "bone_daoist" && (pct <= 0.5 || b.age >= 3);
+    // 狂暴（红晕 + 招式变密）同样只属于白骨道人：蜈蚣/血魔/雷劫各有一套配色，
+    // 一旦共用这面红旗，几秒后三只都会变红，外观分型等于白做。
+    // 时间兜底原来写 5.5 秒，等于开场就狂暴、整场没有平静期；改成 9 秒，
+    // 并把「锁波开始」也算进狂暴条件——斩首窗口才是设计上想让玩家面对的决战态。
+    b.raged = id === "bone_daoist" && (pct <= 0.35 || b.age >= 9 || (this.gateStarted && this.timeLeft <= 0));
+
+    // 吸血通道与预警期内站桩，不追不推
+    if (b.intro <= 0 && !b.drain && !(b.teles && b.teles.length)) {
       if (d > 130) {
         e.x += (dx / d) * e.speed * dt;
         e.y += (dy / d) * e.speed * dt;
@@ -2572,34 +2606,63 @@ export class World {
     e.x = clamp(e.x, e.r, WORLD_W - e.r);
     e.y = clamp(e.y, e.r, WORLD_H - e.r);
 
-    // 阶段不能只由血量驱动：DPS 高的构筑能在两秒内把血条打穿，
-    // 骨甲与狂暴就被跳过了。时间到点也强制进下一阶段。
-    if (b.intro <= 0) b.age += dt;
-    const pct = e.hp / e.maxHp;
-    b.armored = pct <= 0.5 || b.age >= 3;
-    b.raged = pct <= 0.35 || b.age >= 5.5;
+    if (d < e.r + p.r && p.iframes <= 0 && !b.drain) this.damagePlayer(e.damage);
 
-    if (d < e.r + p.r && p.iframes <= 0) this.damagePlayer(e.damage);
+    // 掉血触发的一次性阶段：分裂 / 分身 / 雷暴解锁
+    if (b.intro <= 0) this.bossStage(e, pct);
 
-    // 骨刺预警落地
-    if (b.tele) {
-      b.tele.t -= dt;
-      if (b.tele.t <= 0) {
-        const t = b.tele;
-        this.bursts.push({
-          x: t.x,
-          y: t.y,
-          r: t.r,
-          life: 0.35,
-          maxLife: 0.35,
-          color: "rgba(226,160,140,0.7)",
+    // 多点预警落地（骨刺 1 点 / 雷柱 4 点 / 血雨 8 点）
+    if (b.teles && b.teles.length) {
+      for (const t of b.teles) t.t -= dt;
+      const done = b.teles.filter((t) => t.t <= 0);
+      if (done.length) {
+        for (const t of done) this.bossGroundHit(e, t);
+        b.teles = b.teles.filter((t) => t.t > 0);
+        if (!b.teles.length) b.cd = 1.2;
+      }
+      return;
+    }
+
+    // 吸血通道：每 0.55 秒一跳，人还在半径内就既掉血又给他回血；被定身打断
+    if (b.drain) {
+      if (e.stunT && e.stunT > 0) {
+        b.drain = null;
+        b.cd = 2.6;
+        this.floaters.push({
+          x: e.x,
+          y: e.y - e.r - 10,
+          vy: -26,
+          text: "吸血被打断",
+          color: "#f0a58a",
+          life: 1.3,
+          maxLife: 1.3,
+          size: 20,
         });
-        this.shake = Math.max(this.shake, 10);
-        if (dist(p.x, p.y, t.x, t.y) < t.r + p.r && p.iframes <= 0) {
-          this.damagePlayer(e.damage);
+      } else {
+        b.drain.t -= dt;
+        b.drain.tick -= dt;
+        if (b.drain.tick <= 0) {
+          b.drain.tick = 0.55;
+          this.slashes.push({
+            x1: e.x,
+            y1: e.y,
+            x2: p.x,
+            y2: p.y,
+            life: 0.18,
+            maxLife: 0.18,
+            crit: false,
+            color: "rgba(226,96,90,0.85)",
+            weight: 3,
+          });
+          if (d < b.drain.r && p.iframes <= 0) {
+            this.damagePlayer(e.damage * 0.5);
+            e.hp = Math.min(e.maxHp, e.hp + e.damage * 0.3);
+          }
         }
-        b.tele = null;
-        b.cd = 1.4;
+        if (b.drain.t <= 0) {
+          b.drain = null;
+          b.cd = 2.6;
+        }
       }
       return;
     }
@@ -2608,31 +2671,343 @@ export class World {
 
     b.cd -= dt;
     if (b.cd > 0) return;
+    this.bossCast(e, pct);
+  }
 
+  /** 四劫主各自的招式包：白骨靠尸潮与骨甲，蜈蚣靠毒与遁地，血魔靠吸与分身，雷劫靠柱与环 */
+  private bossCast(e: EnemyEntity, pct: number): void {
+    const b = e.boss!;
+    const id = e.def.id;
     b.castCount += 1;
-    let kind: "summon" | "spikes" | "barrage";
-    if (b.raged && b.castCount % 3 === 0) kind = "barrage";
-    else if (pct > 0.6) kind = "summon";
-    else if (b.castCount % 2 === 1) kind = "spikes";
-    else kind = "barrage";
-    b.pattern = kind;
 
-    if (kind === "summon") {
-      this.summonAdds(e, b.raged ? 3 : 2);
+    if (id === "millennium_centipede") {
+      const k = b.castCount % 3;
+      if (k === 0) {
+        this.bossHazard(e.x, e.y, 44, 5, 5, "poison");
+        b.cd = 4.2;
+      } else if (k === 1) {
+        // 遁地：钻下去，1.2 秒后在玩家脚下冒出来
+        b.buried = true;
+        b.burrow = 1.2;
+        b.emergeAt = { x: this.player.x, y: this.player.y };
+        b.cd = 2.6;
+      } else {
+        this.fireBarrage(e, 9, "poison");
+        b.cd = 2.6;
+      }
+      return;
+    }
+
+    if (id === "blood_ancestor") {
+      const storm = (b.marks ?? []).includes("storm");
+      if (storm && b.castCount % 3 === 0) {
+        this.bossRain(this.player.x, this.player.y, 8, 55, 4.2, 8, "blood");
+        b.cd = 5;
+      } else if (b.castCount % 2 === 0) {
+        // 血雨
+        this.bossRain(this.player.x, this.player.y, 4, 48, 3.6, 7, "blood");
+        b.cd = 4;
+      } else {
+        // 吸血通道：半径 240，站桩 2.6 秒
+        b.drain = { t: 2.6, r: 240, tick: 0.2 };
+        b.cd = 2.6;
+      }
+      return;
+    }
+
+    if (id === "tribulation_avatar") {
+      const storm = (b.marks ?? []).includes("storm");
+      if (storm && b.castCount % 3 === 0) {
+        // 全屏雷暴：从身上推出一圈会走的环
+        this.bossHazard(e.x, e.y, 28, 2.6, 12, "storm");
+        b.cd = 6;
+      } else {
+        const k = b.castCount % 3;
+        if (k === 0) {
+          this.bossPillars(e, 4, 62, 0.85);
+          b.cd = 3.2;
+        } else if (k === 1) {
+          this.fireHoming(e, 6);
+          b.cd = 4;
+        } else {
+          this.fireBarrage(e, 12, "thunder");
+          b.cd = 2.8;
+        }
+      }
+      return;
+    }
+
+    // 白骨道人：三招，越打越密
+    if (b.raged && b.castCount % 3 === 0) {
+      this.fireBarrage(e, b.raged ? 16 : 10, "ghost");
+      b.cd = 2.4;
+    } else if (pct > 0.6) {
+      this.summonAdds(e, b.raged ? 3 : 2, "paper_man", 1);
       b.cd = b.raged ? 6 : 9;
-    } else if (kind === "spikes") {
-      b.tele = { x: p.x, y: p.y, r: 120, t: 1.0, max: 1.0 };
+    } else if (b.castCount % 2 === 1) {
+      this.bossPillars(e, 1, 120, 1.0);
       b.cd = b.raged ? 2.8 : 4;
     } else {
-      this.fireBarrage(e, b.raged ? 16 : 10);
+      this.fireBarrage(e, b.raged ? 16 : 10, "ghost");
       b.cd = b.raged ? 2.4 : 3.4;
     }
   }
 
-  private summonAdds(e: EnemyEntity, count: number): void {
-    const def = enemyById("paper_man");
+  /** 一次性的掉血阶段，只触发一次 */
+  private bossStage(e: EnemyEntity, pct: number): void {
+    const b = e.boss!;
+    const marks = (b.marks ??= []);
+    const id = e.def.id;
+
+    if (id === "millennium_centipede" && pct <= 0.4 && !marks.includes("split")) {
+      marks.push("split");
+      for (let i = 0; i < 4; i++) {
+        this.spawnBossAdd(e, "millennium_centipede", 0.14, rand(56, 118));
+      }
+      this.shake = Math.max(this.shake, 14);
+      this.floaters.push({
+        x: e.x,
+        y: e.y - e.r - 12,
+        vy: -24,
+        text: "断节 · 四截落地",
+        color: "#c9dd7a",
+        life: 1.6,
+        maxLife: 1.6,
+        size: 24,
+      });
+    }
+
+    if (id === "blood_ancestor" && pct <= 0.75 && !marks.includes("clones")) {
+      marks.push("clones");
+      for (let i = 0; i < 2; i++) this.spawnBossAdd(e, "blood_ancestor", 0.22, rand(64, 108));
+      this.floaters.push({
+        x: e.x,
+        y: e.y - e.r - 12,
+        vy: -24,
+        text: "血分身",
+        color: "#e0706a",
+        life: 1.6,
+        maxLife: 1.6,
+        size: 24,
+      });
+    }
+
+    if (id === "blood_ancestor" && pct <= 0.4 && !marks.includes("storm")) {
+      marks.push("storm");
+      this.floaters.push({
+        x: e.x,
+        y: e.y - e.r - 12,
+        vy: -24,
+        text: "血雨将至",
+        color: "#e0706a",
+        life: 1.6,
+        maxLife: 1.6,
+        size: 22,
+      });
+    }
+
+    if (id === "tribulation_avatar" && pct <= 0.3 && !marks.includes("storm")) {
+      marks.push("storm");
+      this.shake = Math.max(this.shake, 18);
+      this.floaters.push({
+        x: e.x,
+        y: e.y - e.r - 12,
+        vy: -24,
+        text: "雷暴 · 全屏",
+        color: "#e8d070",
+        life: 1.8,
+        maxLife: 1.8,
+        size: 26,
+      });
+    }
+  }
+
+  /** 一圈/多圈地面预警，到点落地 */
+  private bossPillars(e: EnemyEntity, count: number, radius: number, telegraph: number): void {
+    const b = e.boss!;
+    const p = this.player;
+    const anchorX = count === 1 ? p.x : clamp(e.x + (p.x - e.x) * 0.65, 120, WORLD_W - 120);
+    const anchorY = count === 1 ? p.y : clamp(e.y + (p.y - e.y) * 0.65, 120, WORLD_H - 120);
+    const kind = e.def.id === "tribulation_avatar" ? "thunder" : "spike";
+    const list = (b.teles ??= []);
+    if (count === 1) {
+      list.push({ x: p.x, y: p.y, r: radius, t: telegraph, max: telegraph, kind });
+    } else {
+      for (let i = 0; i < count; i++) {
+        const a = (i / count) * Math.PI * 2 + rand(-0.2, 0.2);
+        const rr = count === 4 ? 74 : 110;
+        list.push({
+          x: clamp(anchorX + Math.cos(a) * rr, 60, WORLD_W - 60),
+          y: clamp(anchorY + Math.sin(a) * rr, 60, WORLD_H - 60),
+          r: radius,
+          t: telegraph,
+          max: telegraph,
+          kind,
+        });
+      }
+    }
+  }
+
+  /** 一片落点雨：血雨 / 骨雨都走这套，落地各自结算 */
+  private bossRain(
+    cx: number,
+    cy: number,
+    count: number,
+    radius: number,
+    life: number,
+    dps: number,
+    kind: "blood" | "spike",
+  ): void {
+    for (let i = 0; i < count; i++) {
+      const a = rand(0, Math.PI * 2);
+      const rr = Math.sqrt(Math.random()) * 190;
+      this.bossHazard(
+        clamp(cx + Math.cos(a) * rr, 40, WORLD_W - 40),
+        clamp(cy + Math.sin(a) * rr, 40, WORLD_H - 40),
+        radius,
+        life,
+        dps,
+        kind,
+      );
+    }
+  }
+
+  /** 区域伤害：毒痕 / 血雨 / 雷暴环，按 0.3 秒一跳结算 */
+  private bossHazard(
+    x: number,
+    y: number,
+    r: number,
+    life: number,
+    dps: number,
+    kind: BossHazard["kind"],
+  ): void {
+    this.hazards.push({ x, y, r, life, max: life, dps, kind, tick: 0.3 });
+    this.bursts.push({
+      x,
+      y,
+      r: r * 1.3,
+      life: 0.35,
+      maxLife: 0.35,
+      color:
+        kind === "poison"
+          ? "rgba(170,210,90,0.45)"
+          : kind === "blood"
+            ? "rgba(224,96,90,0.45)"
+            : "rgba(232,208,112,0.45)",
+    });
+  }
+
+  private updateHazards(dt: number): void {
+    const p = this.player;
+    for (const h of this.hazards) {
+      h.life -= dt;
+      if (h.kind === "storm") h.r += 250 * dt;
+      h.tick -= dt;
+      if (h.tick > 0) continue;
+      h.tick = 0.3;
+      const dd = Math.hypot(p.x - h.x, p.y - h.y);
+      const hit = h.kind === "storm" ? Math.abs(dd - h.r) < 24 + p.r : dd < h.r + p.r;
+      if (hit && p.iframes <= 0) this.damagePlayer(h.dps * 0.3);
+    }
+    this.hazards = this.hazards.filter((h) => h.life > 0);
+  }
+
+  /** 一片地面落点：先炸开，再按种类判定 */
+  private bossGroundHit(e: EnemyEntity, t: BossTele): void {
+    const p = this.player;
+    const color =
+      t.kind === "thunder"
+        ? "rgba(232,208,112,0.8)"
+        : t.kind === "blood"
+          ? "rgba(224,96,90,0.7)"
+          : "rgba(226,160,140,0.7)";
+    this.bursts.push({ x: t.x, y: t.y, r: t.r, life: 0.35, maxLife: 0.35, color });
+    this.shake = Math.max(this.shake, t.kind === "thunder" ? 12 : 9);
+    if (dist(p.x, p.y, t.x, t.y) < t.r + p.r && p.iframes <= 0) {
+      this.damagePlayer(t.kind === "thunder" ? e.damage * 1.15 : e.damage);
+    }
+  }
+
+  /** 劫主从地下钻出：位置挪到玩家身边，附带震伤 */
+  private bossEmerge(e: EnemyEntity): void {
+    const b = e.boss!;
+    b.buried = false;
+    const t = b.emergeAt ?? { x: this.player.x, y: this.player.y };
+    b.emergeAt = null;
+    e.x = clamp(t.x + rand(-28, 28), e.r + 20, WORLD_W - e.r - 20);
+    e.y = clamp(t.y + rand(-28, 28), e.r + 20, WORLD_H - e.r - 20);
+    this.shake = Math.max(this.shake, 14);
+    this.bursts.push({
+      x: e.x,
+      y: e.y,
+      r: e.r * 2.4,
+      life: 0.45,
+      maxLife: 0.45,
+      color: "rgba(170,210,90,0.6)",
+    });
+    const p = this.player;
+    if (dist(p.x, p.y, e.x, e.y) < e.r + 60 + p.r && p.iframes <= 0) {
+      this.damagePlayer(e.damage * 0.7);
+    }
+  }
+
+  /** 分裂 / 分身：生一只不带劫主 AI 的小弟，血量按比例 */
+  private spawnBossAdd(e: EnemyEntity, id: string, hpRatio: number, offR: number): void {
+    const def = enemyById(id);
+    const a = rand(0, Math.PI * 2);
+    const x = clamp(e.x + Math.cos(a) * offR, 24, WORLD_W - 24);
+    const y = clamp(e.y + Math.sin(a) * offR, 24, WORLD_H - 24);
+    const hp = Math.max(1, Math.round(e.maxHp * hpRatio));
+    this.enemies.push({
+      def,
+      x,
+      y,
+      r: def.radius * 0.62,
+      hp,
+      maxHp: hp,
+      speed: this.player.speed * def.speedMul * ENEMY_SPEED_SCALE * 1.15,
+      damage: Math.max(1, Math.round(def.damage * this.diffDmgMul() * 0.7)),
+      tags: def.tags,
+      flash: 0,
+      kx: 0,
+      ky: 0,
+      wobble: rand(0, Math.PI * 2),
+      spawnT: 0.25,
+      actCd: 0,
+      windup: 0,
+      dashT: 0,
+      dirX: 0,
+      dirY: 0,
+      gen: 1,
+    });
+    this.bursts.push({ x, y, r: 44, life: 0.35, maxLife: 0.35, color: "rgba(226,150,140,0.5)" });
+  }
+
+  /** 追踪弹：慢速转向，逼玩家改走位而不是直线后退 */
+  private fireHoming(e: EnemyEntity, count: number): void {
+    const base = Math.atan2(this.player.y - e.y, this.player.x - e.x);
+    for (let i = 0; i < count; i++) {
+      const ang = base + (i / count) * Math.PI * 2;
+      const sp = 190;
+      this.bossShots.push({
+        x: e.x + Math.cos(ang) * (e.r + 8),
+        y: e.y + Math.sin(ang) * (e.r + 8),
+        vx: Math.cos(ang) * sp,
+        vy: Math.sin(ang) * sp,
+        r: 8,
+        damage: Math.max(4, Math.round(e.damage * 0.4)),
+        life: 6,
+        maxLife: 6,
+        tone: "thunder",
+        homing: true,
+      });
+    }
+  }
+
+  private summonAdds(e: EnemyEntity, count: number, enemyId = "paper_man", hpRatio = 1): void {
+    const def = enemyById(enemyId);
     const grow = Math.pow(1 + BALANCE.enemy.hpGrowthPerWave, this.wave - 1);
-    const hp = BALANCE.enemy.hpBase * def.hpMul * grow * this.diffHpMul() * this.diffBossMul();
+    const hp = BALANCE.enemy.hpBase * def.hpMul * grow * this.diffHpMul() * this.diffBossMul() * hpRatio;
 
     for (let i = 0; i < count; i++) {
       const a = rand(0, Math.PI * 2);
@@ -2674,7 +3049,7 @@ export class World {
     });
   }
 
-  private fireBarrage(e: EnemyEntity, count: number): void {
+  private fireBarrage(e: EnemyEntity, count: number, tone: "ghost" | "poison" | "blood" | "thunder" = "ghost"): void {
     const base = Math.atan2(this.player.y - e.y, this.player.x - e.x);
     const half = 0.55; // 约 ±31°
     for (let i = 0; i < count; i++) {
@@ -2690,6 +3065,7 @@ export class World {
         damage: Math.max(4, Math.round(e.damage * 0.45)),
         life: 3.2,
         maxLife: 3.2,
+        tone,
       });
     }
     this.bursts.push({
@@ -2698,7 +3074,14 @@ export class World {
       r: 70,
       life: 0.25,
       maxLife: 0.25,
-      color: "rgba(150,220,190,0.5)",
+      color:
+        tone === "poison"
+          ? "rgba(180,225,90,0.5)"
+          : tone === "blood"
+            ? "rgba(224,96,90,0.5)"
+            : tone === "thunder"
+              ? "rgba(232,208,112,0.5)"
+              : "rgba(150,220,190,0.5)",
     });
   }
 
@@ -2706,6 +3089,16 @@ export class World {
     const p = this.player;
     for (const s of this.bossShots) {
       s.life -= dt;
+      if (s.homing) {
+        const cur = Math.atan2(s.vy, s.vx);
+        const want = Math.atan2(p.y - s.y, p.x - s.x);
+        let diff = want - cur;
+        diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+        const turn = Math.min(Math.abs(diff), 0.9 * dt) * Math.sign(diff);
+        const sp = Math.hypot(s.vx, s.vy);
+        s.vx = Math.cos(cur + turn) * sp;
+        s.vy = Math.sin(cur + turn) * sp;
+      }
       s.x += s.vx * dt;
       s.y += s.vy * dt;
       if (s.x < -40 || s.x > WORLD_W + 40 || s.y < -40 || s.y > WORLD_H + 40) {

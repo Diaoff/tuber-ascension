@@ -97,12 +97,12 @@ check("血量 100% 但到 3 秒仍进骨甲阶段", b1 && b1.armored && !b1.rage
 await page.evaluate(() => {
   const w = window.__world;
   const b = w.enemies.find((e) => e.boss);
-  b.boss.age = 5.6;
+  b.boss.age = 9.2;
   b.hp = b.maxHp;
   w.updateBoss(b, 0.016);
 });
 const b2 = await phase();
-check("血量 100% 但到 5.5 秒仍进狂暴阶段", b2 && b2.raged, JSON.stringify(b2));
+check("血量 100% 但到 9 秒仍进狂暴阶段", b2 && b2.raged, JSON.stringify(b2));
 
 const failed = results.filter((r) => !r.ok);
 console.log(errs.length ? errs.join("\n") : "NO_ERRORS");

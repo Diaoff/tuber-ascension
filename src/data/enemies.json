@@ -204,7 +204,7 @@
       "tags": [
         "xie"
       ],
-      "hpMul": 6,
+      "hpMul": 5,
       "speedMul": 0.55,
       "damage": 20,
       "radius": 40,
@@ -244,7 +244,7 @@
         "yao",
         "poison"
       ],
-      "hpMul": 8,
+      "hpMul": 7,
       "speedMul": 0.8,
       "damage": 22,
       "radius": 52,
@@ -283,7 +283,7 @@
         "xie",
         "blood"
       ],
-      "hpMul": 6,
+      "hpMul": 5,
       "speedMul": 0.7,
       "damage": 24,
       "radius": 46,
@@ -311,9 +311,9 @@
         }
       ],
       "weakness": [
-        "sound"
+        "water"
       ],
-      "desc": "越打越精神——他在喝你的血。钟声能打断他吸血。"
+      "desc": "越打越精神——他在喝你的血。水属法宝克其血身，钟声一响则吸血中断。"
     },
     {
       "id": "tribulation_avatar",
@@ -323,9 +323,9 @@
         "thunder",
         "tribulation"
       ],
-      "hpMul": 5,
+      "hpMul": 4,
       "speedMul": 0.65,
-      "damage": 30,
+      "damage": 26,
       "radius": 50,
       "behavior": "boss",
       "minWave": 20,

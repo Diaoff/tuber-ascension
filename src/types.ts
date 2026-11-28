@@ -28,10 +28,34 @@ export interface Player {
 }
 
 /** 劫主专用状态（普通妖物为 undefined） */
+export interface BossTele {
+  x: number;
+  y: number;
+  r: number;
+  /** 剩余预警时间 */
+  t: number;
+  max: number;
+  /** 落地种类：spike 骨刺 / thunder 雷柱 / blood 血雨 */
+  kind: string;
+}
+
+/** 劫主留下的区域伤害：毒痕 / 血雨 / 雷暴环 */
+export interface BossHazard {
+  x: number;
+  y: number;
+  r: number;
+  life: number;
+  max: number;
+  /** 每秒伤害，按 0.3 秒一跳结算 */
+  dps: number;
+  kind: "poison" | "blood" | "spike" | "storm";
+  tick: number;
+}
+
 export interface BossCtrl {
   cd: number;
-  /** 骨刺预警圈 */
-  tele: { x: number; y: number; r: number; t: number; max: number } | null;
+  /** 地面预警（可多个：骨刺 1 点 / 雷柱 4 点 / 血雨 8 点） */
+  teles: BossTele[] | null;
   pattern: string;
   raged: boolean;
   armored: boolean;
@@ -40,6 +64,16 @@ export interface BossCtrl {
   /** 出场后经过的秒数（保证三个阶段一定被看到，不会因 DPS 过高被跳过） */
   age: number;
   castCount: number;
+  /** 遁地中：不索敌、不渲染、不贴身 */
+  buried?: boolean;
+  /** 遁地剩余时间 */
+  burrow?: number;
+  /** 遁地出土地点（钻下去那一刻记下玩家位置） */
+  emergeAt?: { x: number; y: number } | null;
+  /** 吸血通道 */
+  drain?: { t: number; r: number; tick: number } | null;
+  /** 已触发过的一次性阶段（split / clones / storm） */
+  marks?: string[];
 }
 
 export interface EnemyEntity {
@@ -222,6 +256,8 @@ export interface BossShot {
   maxLife: number;
   /** 弹幕配色：默认鬼火 */
   tone?: "ghost" | "poison" | "blood" | "thunder";
+  /** 追踪弹：会缓慢转向玩家 */
+  homing?: boolean;
 }
 
 export interface Minion {

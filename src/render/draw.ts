@@ -36,6 +36,7 @@ export function drawWorld(
   drawBackground(ctx, w);
   drawLoots(ctx, w, time);
   drawTelegraphs(ctx, w, time);
+  drawBossHazards(ctx, w, time);
   drawSwordArrays(ctx, w);
   drawTurrets(ctx, w, time);
   drawBursts(ctx, w);
@@ -394,34 +395,78 @@ function drawTelegraphs(ctx: CanvasRenderingContext2D, w: World, time: number): 
   }
 
   for (const e of w.enemies) {
-    const t = e.boss?.tele;
-    if (!t) continue;
-    const k = Math.max(0, t.t / t.max);
-    const r = t.r * (0.35 + 0.65 * k);
+    const list = e.boss?.teles;
+    if (!list) continue;
+    for (const t of list) {
+      const k = Math.max(0, t.t / t.max);
+      const r = t.r * (0.35 + 0.65 * k);
+      const rgb =
+        t.kind === "thunder" ? "232,208,112" : t.kind === "blood" ? "224,96,90" : "210,90,80";
 
+      ctx.save();
+      const g = ctx.createRadialGradient(t.x, t.y, 0, t.x, t.y, t.r);
+      g.addColorStop(0, `rgba(${rgb},0.22)`);
+      g.addColorStop(0.75, `rgba(${rgb},0.10)`);
+      g.addColorStop(1, `rgba(${rgb},0)`);
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(t.x, t.y, t.r, 0, TAU);
+      ctx.fill();
+
+      ctx.strokeStyle = `rgba(${rgb},0.9)`;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(t.x, t.y, r, 0, TAU);
+      ctx.stroke();
+
+      // 内圈闪烁
+      const pulse = 0.4 + Math.sin(time * 14) * 0.25;
+      ctx.strokeStyle = `rgba(${rgb},${pulse})`;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(t.x, t.y, t.r * 0.9, 0, TAU);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+}
+
+/** 劫主留下的区域伤害：毒痕与血雨是实心圈，雷暴环是会走的一圈线 */
+function drawBossHazards(ctx: CanvasRenderingContext2D, w: World, time: number): void {
+  for (const h of w.hazards) {
+    const k = Math.max(0, h.life / h.max);
+    const rgb =
+      h.kind === "poison" ? "170,210,90" : h.kind === "blood" ? "224,96,90" : "232,208,112";
     ctx.save();
-    const g = ctx.createRadialGradient(t.x, t.y, 0, t.x, t.y, t.r);
-    g.addColorStop(0, "rgba(210,90,80,0.20)");
-    g.addColorStop(0.75, "rgba(210,90,80,0.10)");
-    g.addColorStop(1, "rgba(210,90,80,0)");
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.arc(t.x, t.y, t.r, 0, TAU);
-    ctx.fill();
-
-    ctx.strokeStyle = "rgba(226,120,110,0.85)";
-    ctx.lineWidth = 2.5;
-    ctx.beginPath();
-    ctx.arc(t.x, t.y, r, 0, TAU);
-    ctx.stroke();
-
-    // 内圈闪烁
-    const pulse = 0.4 + Math.sin(time * 14) * 0.25;
-    ctx.strokeStyle = `rgba(255,180,160,${pulse})`;
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.arc(t.x, t.y, t.r * 0.9, 0, TAU);
-    ctx.stroke();
+    if (h.kind === "storm") {
+      ctx.strokeStyle = `rgba(${rgb},${0.3 + 0.5 * k})`;
+      ctx.lineWidth = 14;
+      ctx.beginPath();
+      ctx.arc(h.x, h.y, h.r, 0, TAU);
+      ctx.stroke();
+      ctx.strokeStyle = `rgba(${rgb},${0.5 + 0.4 * k})`;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(h.x, h.y, h.r, 0, TAU);
+      ctx.stroke();
+    } else {
+      ctx.globalAlpha = 0.45 + 0.45 * k;
+      const g = ctx.createRadialGradient(h.x, h.y, 0, h.x, h.y, h.r);
+      g.addColorStop(0, `rgba(${rgb},0.85)`);
+      g.addColorStop(0.55, `rgba(${rgb},0.55)`);
+      g.addColorStop(0.88, `rgba(${rgb},0.28)`);
+      g.addColorStop(1, `rgba(${rgb},0.06)`);
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(h.x, h.y, h.r, 0, TAU);
+      ctx.fill();
+      const pulse = 0.5 + Math.sin(time * 4 + h.x * 0.01) * 0.2;
+      ctx.strokeStyle = `rgba(${rgb},${pulse * k})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(h.x, h.y, h.r * 0.92, 0, TAU);
+      ctx.stroke();
+    }
     ctx.restore();
   }
 }
@@ -468,7 +513,9 @@ function drawBossShots(ctx: CanvasRenderingContext2D, w: World, time: number): v
 
 function drawBoss(ctx: CanvasRenderingContext2D, e: EnemyEntity, time: number): void {
   const b = e.boss!;
+  if (b.buried) return; // 遁地中不露头
   const r = e.r;
+  const id = e.def.id;
   const introK = Math.min(1, 1 - b.intro / 1.4);
   const scale = (0.7 + 0.3 * easeOut(introK)) * 1.3;
 
@@ -485,7 +532,7 @@ function drawBoss(ctx: CanvasRenderingContext2D, e: EnemyEntity, time: number): 
 
   ctx.scale(scale, scale);
 
-  // 骨甲：外圈六段骨板，比整圈更像护甲
+  // 骨甲：外圈六段骨板，比整圈更像护甲（只有白骨道人吃这套）
   if (b.armored) {
     ctx.strokeStyle = "rgba(236,232,218,0.85)";
     ctx.lineWidth = 6;
@@ -508,25 +555,37 @@ function drawBoss(ctx: CanvasRenderingContext2D, e: EnemyEntity, time: number): 
     ctx.fill();
   }
 
-  // 骷髅头
+  if (id === "bone_daoist") drawBossSkull(ctx, e, b, r);
+  else if (id === "millennium_centipede") drawBossCentipede(ctx, e, b, r);
+  else if (id === "blood_ancestor") drawBossBlood(ctx, e, b, r, time);
+  else drawBossAvatar(ctx, e, b, r, time);
+
+  ctx.restore();
+  void time;
+}
+
+/** 白骨道人：骷髅头 + 骨冠 + 眼火 */
+function drawBossSkull(
+  ctx: CanvasRenderingContext2D,
+  e: EnemyEntity,
+  b: { raged: boolean },
+  r: number,
+): void {
   ctx.fillStyle = e.flash > 0 ? "#fff4e2" : "#d9d2bd";
   ctx.beginPath();
   ctx.ellipse(0, 0, r, r * 1.05, 0, 0, TAU);
   ctx.fill();
 
-  // 下颌
   ctx.fillStyle = e.flash > 0 ? "#fff4e2" : "#c9c1aa";
   ctx.beginPath();
   ctx.roundRect(-r * 0.55, r * 0.35, r * 1.1, r * 0.55, 6);
   ctx.fill();
 
-  // 颧骨阴影
   ctx.fillStyle = "rgba(150,140,120,0.35)";
   ctx.beginPath();
   ctx.ellipse(0, r * 0.26, r * 0.7, r * 0.18, 0, 0, TAU);
   ctx.fill();
 
-  // 眼窝（深陷）
   for (const sx of [-1, 1]) {
     ctx.fillStyle = "rgba(120,112,96,0.55)";
     ctx.beginPath();
@@ -538,7 +597,6 @@ function drawBoss(ctx: CanvasRenderingContext2D, e: EnemyEntity, time: number): 
     ctx.fill();
   }
 
-  // 鼻窝：倒三角
   ctx.fillStyle = "rgba(30,26,22,0.9)";
   ctx.beginPath();
   ctx.moveTo(0, r * 0.06);
@@ -546,7 +604,7 @@ function drawBoss(ctx: CanvasRenderingContext2D, e: EnemyEntity, time: number): 
   ctx.lineTo(-r * 0.11, r * 0.24);
   ctx.closePath();
   ctx.fill();
-  // 眼火
+
   const glow = b.raged ? "rgba(255,120,90,1)" : "rgba(140,220,190,1)";
   for (const sx of [-1, 1]) {
     ctx.fillStyle = glow;
@@ -555,7 +613,6 @@ function drawBoss(ctx: CanvasRenderingContext2D, e: EnemyEntity, time: number): 
     ctx.fill();
   }
 
-  // 牙
   ctx.strokeStyle = "rgba(60,54,46,0.55)";
   ctx.lineWidth = 2;
   for (let i = -2; i <= 2; i++) {
@@ -565,7 +622,6 @@ function drawBoss(ctx: CanvasRenderingContext2D, e: EnemyEntity, time: number): 
     ctx.stroke();
   }
 
-  // 头顶骨冠
   ctx.fillStyle = "rgba(200,192,170,0.9)";
   for (let i = -2; i <= 2; i++) {
     ctx.beginPath();
@@ -575,9 +631,176 @@ function drawBoss(ctx: CanvasRenderingContext2D, e: EnemyEntity, time: number): 
     ctx.closePath();
     ctx.fill();
   }
+}
 
+/** 千年蜈蚣：一节一节的躯干，头后拖着六段，扭头时整条跟着摆 */
+function drawBossCentipede(
+  ctx: CanvasRenderingContext2D,
+  e: EnemyEntity,
+  b: { raged: boolean },
+  r: number,
+): void {
+  const sway = Math.sin(e.wobble * 1.6) * 0.16;
+  const segs = 7;
+  for (let i = segs - 1; i >= 0; i--) {
+    const t = i / segs;
+    const ang = Math.PI + sway * (1 + t * 2);
+    const sx = Math.cos(ang) * r * 0.62 * i;
+    const sy = Math.sin(ang) * r * 0.62 * i;
+    const rr = r * 0.46 * (1 - t * 0.45);
+    ctx.fillStyle = i % 2 === 0 ? "#9cbf4b" : "#86ab3d";
+    ctx.beginPath();
+    ctx.arc(sx, sy, rr, 0, TAU);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(60,80,26,0.55)";
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(sx, sy, rr, 0, TAU);
+    ctx.stroke();
+  }
+  // 头
+  ctx.fillStyle = e.flash > 0 ? "#e8ffb0" : "#a9c95a";
+  ctx.beginPath();
+  ctx.ellipse(0, 0, r, r * 0.92, 0, 0, TAU);
+  ctx.fill();
+  ctx.strokeStyle = "rgba(60,80,26,0.6)";
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.ellipse(0, 0, r, r * 0.92, 0, 0, TAU);
+  ctx.stroke();
+  // 触须
+  ctx.strokeStyle = "rgba(170,200,110,0.9)";
+  ctx.lineWidth = 3;
+  for (const sx of [-1, 1]) {
+    ctx.beginPath();
+    ctx.moveTo(sx * r * 0.45, -r * 0.55);
+    ctx.quadraticCurveTo(sx * r * 1.1, -r * 1.3, sx * r * 0.6, -r * 1.7);
+    ctx.stroke();
+  }
+  // 复眼
+  for (const sx of [-1, 1]) {
+    ctx.fillStyle = b.raged ? "rgba(255,110,80,1)" : "rgba(40,60,16,0.95)";
+    ctx.beginPath();
+    ctx.arc(sx * r * 0.3, -r * 0.18, r * 0.16, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = "rgba(255,255,220,0.75)";
+    ctx.beginPath();
+    ctx.arc(sx * r * 0.34, -r * 0.24, r * 0.05, 0, TAU);
+    ctx.fill();
+  }
+  // 毒涎
+  ctx.fillStyle = "rgba(170,210,90,0.5)";
+  ctx.beginPath();
+  ctx.ellipse(0, r * 0.7, r * 0.5, r * 0.12, 0, 0, TAU);
+  ctx.fill();
+}
+
+/** 血魔老祖：一团暗血，外面套三层脉动血环与两只竖瞳 */
+function drawBossBlood(
+  ctx: CanvasRenderingContext2D,
+  e: EnemyEntity,
+  b: { raged: boolean },
+  r: number,
+  time: number,
+): void {
+  const pulse = 1 + Math.sin(time * 3) * 0.04;
+  ctx.save();
+  ctx.scale(pulse, pulse);
+  const g = ctx.createRadialGradient(-r * 0.2, -r * 0.25, r * 0.15, 0, 0, r);
+  g.addColorStop(0, e.flash > 0 ? "#ffd9d4" : "#b84656");
+  g.addColorStop(0.6, "#8f2a3c");
+  g.addColorStop(1, "#5d1522");
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.arc(0, 0, r, 0, TAU);
+  ctx.fill();
   ctx.restore();
-  void time;
+
+  // 血管
+  ctx.strokeStyle = "rgba(40,10,16,0.45)";
+  ctx.lineWidth = 2.2;
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * TAU + e.wobble * 0.35;
+    ctx.beginPath();
+    ctx.moveTo(Math.cos(a) * r * 0.35, Math.sin(a) * r * 0.35);
+    ctx.quadraticCurveTo(
+      Math.cos(a + 0.4) * r * 0.75,
+      Math.sin(a + 0.4) * r * 0.75,
+      Math.cos(a) * r * 0.95,
+      Math.sin(a) * r * 0.95,
+    );
+    ctx.stroke();
+  }
+
+  // 竖瞳
+  for (const sx of [-1, 1]) {
+    ctx.fillStyle = "rgba(20,8,10,0.9)";
+    ctx.beginPath();
+    ctx.ellipse(sx * r * 0.32, -r * 0.1, r * 0.2, r * 0.28, 0, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = b.raged ? "rgba(255,120,90,1)" : "rgba(240,190,120,0.95)";
+    ctx.beginPath();
+    ctx.ellipse(sx * r * 0.32, -r * 0.1, r * 0.07, r * 0.22, 0, 0, TAU);
+    ctx.fill();
+  }
+
+  // 吸血的爪
+  ctx.strokeStyle = "rgba(226,140,130,0.75)";
+  ctx.lineWidth = 4;
+  for (const sx of [-1, 1]) {
+    ctx.beginPath();
+    ctx.moveTo(sx * r * 0.8, r * 0.4);
+    ctx.lineTo(sx * r * 1.15, r * 0.95);
+    ctx.stroke();
+  }
+}
+
+/** 雷劫化身：黑核 + 三圈反向旋转的雷环 */
+function drawBossAvatar(
+  ctx: CanvasRenderingContext2D,
+  e: EnemyEntity,
+  b: { raged: boolean },
+  r: number,
+  time: number,
+): void {
+  const g = ctx.createRadialGradient(0, 0, r * 0.15, 0, 0, r);
+  g.addColorStop(0, e.flash > 0 ? "#fffbe0" : "#4a4430");
+  g.addColorStop(0.65, "#2a2820");
+  g.addColorStop(1, "#14130e");
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.arc(0, 0, r * 0.85, 0, TAU);
+  ctx.fill();
+
+  // 三圈雷环
+  for (let i = 0; i < 3; i++) {
+    const rr = r * (1.02 + i * 0.16);
+    const dir = i % 2 === 0 ? 1 : -1;
+    const spin = time * dir * (0.9 + i * 0.3);
+    ctx.strokeStyle = b.raged ? `rgba(255,170,110,${0.8 - i * 0.18})` : `rgba(232,208,112,${0.8 - i * 0.18})`;
+    ctx.lineWidth = 3 - i * 0.6;
+    for (let k = 0; k < 4; k++) {
+      const a0 = spin + (k / 4) * TAU;
+      ctx.beginPath();
+      ctx.arc(0, 0, rr, a0, a0 + 0.42);
+      ctx.stroke();
+    }
+  }
+
+  // 核心闪电
+  ctx.fillStyle = b.raged ? "rgba(255,150,90,1)" : "rgba(232,208,112,1)";
+  ctx.beginPath();
+  ctx.arc(0, 0, r * 0.18, 0, TAU);
+  ctx.fill();
+  ctx.strokeStyle = "rgba(255,240,180,0.55)";
+  ctx.lineWidth = 2;
+  for (let i = 0; i < 3; i++) {
+    const a = time * 1.4 + (i / 3) * TAU;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(Math.cos(a) * r * 0.9, Math.sin(a) * r * 0.9);
+    ctx.stroke();
+  }
 }
 
 /** 敌人族配色：按标签分色，让 20 波里的十几种怪一眼能分清 */
