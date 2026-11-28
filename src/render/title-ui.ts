@@ -397,17 +397,20 @@ function ruleText(def: CharacterDef): string[] {
     chain_thunder_on_crit: "暴击引雷",
     random_per_wave: "每劫赌一把",
     no_shop_weapon: "坊市不卖法宝",
+    array_bias: "坊市常备阵法",
   };
   const out: string[] = [];
   for (const r of def.rules) {
     if (r.startsWith("only_class:")) {
       const cls = r.slice("only_class:".length);
-      const names: Record<string, string> = { sword: "剑", blade: "近战", talisman: "符", ranged: "弩" };
+      const names: Record<string, string> = { sword: "剑", blade: "近战", talisman: "符", ranged: "弩", array: "阵", sound: "音" };
       out.push(`只认${cls.split(",").map((c) => names[c] ?? c).join("/")}类`);
     } else if (r.startsWith("self_damage_per_wave:")) {
       out.push(`每劫自损 ${Math.round(Number(r.split(":")[1]) * 100)}%`);
     } else if (r.startsWith("max_turrets:")) {
       out.push(`阵眼上限 ${r.split(":")[1]}`);
+    } else if (r.startsWith("array_mastery:")) {
+      out.push(`阵眼 ×${r.split(":")[1]}（强·久）`);
     } else if (r.startsWith("pill_slots:")) {
       out.push(`药囊 ${r.split(":")[1]}`);
     } else if (map[r]) {

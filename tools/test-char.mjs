@@ -164,9 +164,58 @@ const turretCap = await page.evaluate(async () => {
   return { zhuge: run("zhuge"), tulingzi: run("tulingzi") };
 });
 check(
-  "诸葛阵眼上限 4（同场景土灵子能再加）",
-  turretCap.zhuge === 4 && turretCap.tulingzi === 7,
+  "诸葛阵眼上限 6（同场景土灵子仍按 mirrors 加）",
+  turretCap.zhuge === 6 && turretCap.tulingzi === 7,
   `诸葛 ${turretCap.zhuge} 枚 / 土灵子 ${turretCap.tulingzi} 枚`,
+);
+
+// ---- 3c. 阵眼手感：阵师单款不限、威力 ×2 且久驻、吃攻速；非阵师不受影响
+const turretFeel = await page.evaluate(async () => {
+  const { WEAPONS } = await import("/src/config.ts");
+  const run = (id, haste) => {
+    const w = window.__world;
+    w.meta.daohen = 999;
+    w.startRun(id);
+    w.enemies = [];
+    w.turrets = [];
+    w.stats.attackSpeed = haste;
+    w.spawnAt("mountain_imp", 700, 360);
+    const target = w.enemies[0];
+    const disk = WEAPONS.find((d) => d.id === "array_disk");
+    for (let i = 0; i < 6; i++) w.placeTurret(disk, target);
+    const t = w.turrets[0];
+    return {
+      count: w.turrets.length,
+      dmg: t.damage,
+      interval: t.interval,
+      life: t.life,
+    };
+  };
+  return {
+    zhuge: run("zhuge", 0),
+    zhugeHaste: run("zhuge", 100),
+    tulingzi: run("tulingzi", 0),
+  };
+});
+check(
+  "阵师单款可重复布（阵盘 6 枚 vs 土灵子 1 枚）",
+  turretFeel.zhuge.count === 6 && turretFeel.tulingzi.count === 1,
+  `诸葛 ${turretFeel.zhuge.count} / 土灵子 ${turretFeel.tulingzi.count}`,
+);
+check(
+  "阵眼威力 ×2 且久驻（8 → 32，6 秒 → 15 秒）",
+  Math.abs(turretFeel.zhuge.dmg - 32) < 1e-6 && Math.abs(turretFeel.zhuge.life - 15) < 0.6,
+  `dmg ${turretFeel.zhuge.dmg.toFixed(1)} / life ${turretFeel.zhuge.life.toFixed(2)}s`,
+);
+check(
+  "阵眼吃攻速（+100 攻速把 0.43 秒压到 0.214 秒）",
+  Math.abs(turretFeel.zhugeHaste.interval - turretFeel.zhuge.interval / 2) < 0.02,
+  `${turretFeel.zhuge.interval.toFixed(3)} → ${turretFeel.zhugeHaste.interval.toFixed(3)}`,
+);
+check(
+  "土灵子阵眼不受阵师规则影响（8 伤 / 6 秒）",
+  Math.abs(turretFeel.tulingzi.dmg - 8 * 1.05) < 1.2 && Math.abs(turretFeel.tulingzi.life - 6) < 0.2,
+  `dmg ${turretFeel.tulingzi.dmg.toFixed(1)} / life ${turretFeel.tulingzi.life.toFixed(2)}s`,
 );
 
 // ---- 4. 药老丹药 ×1.5

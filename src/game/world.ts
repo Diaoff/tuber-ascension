@@ -245,7 +245,8 @@ export class World {
     this.wave = 0;
     this.timeLeft = 0;
     this.elapsed = 0;
-    this.material = 0;
+    // 开局灵石：阵师（诸葛）自带一笔布阵资材，否则买不起第一件阵法
+    this.material = start ? (this.charDef.multipliers?.startMaterial ?? 0) : 0;
     this.kills = 0;
     this.totalDamage = 0;
     this.bonuses = {};
@@ -667,6 +668,7 @@ export class World {
       luck: this.stats.luck ?? 0,
       bossWave: !!waveByNum(this.wave)?.boss,
       noWeapon: this.hasRule("no_shop_weapon"),
+      biasClass: this.hasRule("array_bias") ? "array" : undefined,
     });
     this.shop.sellSelect = -1;
     this.shop.rerollCost = BALANCE.economy.rerollBase;
@@ -747,6 +749,7 @@ export class World {
       bossWave: !!waveByNum(this.wave)?.boss,
       guaranteeWeapon: this.wave <= 2,
       noWeapon: this.hasRule("no_shop_weapon"),
+      biasClass: this.hasRule("array_bias") ? "array" : undefined,
     });
     this.shop.sellSelect = -1;
     return true;
@@ -1853,22 +1856,33 @@ export class World {
     const sp = def.special ?? {};
     const mirrors = Math.max(1, Number(sp.mirrors ?? 1));
     const alive = this.turrets.filter((t) => t.id === def.id).length;
-    if (alive >= mirrors) return;
-    // 诸葛「max_turrets:4」：全场阵眼总数上限（不分款）
-    if (this.turrets.length >= this.ruleNum("max_turrets", Infinity)) return;
+    // 阵师（带 max_turrets 规则）单款不限，只受全场上限管；其余道体受 mirrors 管
+    const totalCap = this.ruleNum("max_turrets", 0);
+    const perWeapon = totalCap > 0 ? Infinity : mirrors;
+    if (alive >= perWeapon) return;
+    if (totalCap > 0 && this.turrets.length >= totalCap) return;
 
-    const duration = Number(sp.duration ?? 6);
-    const interval = Number(sp.interval ?? 0.6);
+    const eng = this.stats.engineering ?? 0;
+    const haste = this.stats.attackSpeed ?? 0;
+    // 阵眼不靠手，但吃攻速：攻速按武器同口径缩短开火间隔，阵道每 250 点再缩一段
+    const interval = Number(sp.interval ?? 0.6) / (1 + haste / 100) / (1 + eng / 250);
+    // 阵师规则 array_mastery：阵眼更强也更久（威力和留存共用同一个倍率）
+    const mastery = this.ruleNum("array_mastery", 1);
+    const duration = Number(sp.duration ?? 6) * (1 + eng / 400) * mastery;
     const link = Number(sp.linkRangeBonus ?? 0);
     const baseRange = def.range * (1 + (this.stats.rangePct ?? 0) / 100);
     // 九宫阵：一次成阵的几枚互为犄角，射程 +25%（最多叠两枚的加成）
     const range = baseRange * (1 + link * Math.min(2, mirrors - 1));
+    // 只作用于阵眼，不影响玩家手上的法宝
     const dmg =
       def.damage *
       (1 + (this.stats.damagePct ?? 0) / 100) *
-      (1 + (this.stats.engineering ?? 0) / 100);
+      (1 + eng / 100) *
+      mastery;
 
-    const toPlace = mirrors - alive;
+    // 阵师单款不再受 mirrors 限制，但一次仍只落一枚，靠三次五息慢慢铺满
+    const roomTotal = totalCap > 0 ? totalCap - this.turrets.length : mirrors;
+    const toPlace = Math.max(1, Math.min(mirrors - alive, roomTotal));
     const ang0 = Math.atan2(target.y - this.player.y, target.x - this.player.x);
     const ring = mirrors > 1 ? 78 : 0;
 
@@ -1960,7 +1974,8 @@ export class World {
     const dmg =
       def.damage *
       (1 + (this.stats.damagePct ?? 0) / 100) *
-      (1 + (this.stats.engineering ?? 0) / 100);
+      (1 + (this.stats.engineering ?? 0) / 100) *
+      this.ruleNum("array_mastery", 1);
     this.barrages.push({
       t: 0,
       duration: Number(sp.duration ?? 5),

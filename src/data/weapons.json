@@ -380,6 +380,38 @@
       "desc": "掷出阵盘，落地成眼，自动攻击范围内敌人。"
     },
     {
+      "id": "bagua_array",
+      "name": "八卦阵",
+      "tier": 2,
+      "class": "array",
+      "slots": 2,
+      "tags": ["summon", "support"],
+      "damage": 9,
+      "cooldown": 3.4,
+      "range": 190,
+      "critBonus": 0,
+      "element": "earth",
+      "price": 34,
+      "special": {"type": "turret", "duration": 7, "interval": 0.55, "mirrors": 2},
+      "desc": "两仪成阵，一次落两枚阵眼，一攻一守。"
+    },
+    {
+      "id": "chiyou_banner",
+      "name": "蚩尤旗",
+      "tier": 4,
+      "class": "array",
+      "slots": 3,
+      "tags": ["summon", "support"],
+      "damage": 13,
+      "cooldown": 5.5,
+      "range": 220,
+      "critBonus": 0,
+      "element": "earth",
+      "price": 140,
+      "special": {"type": "turret", "duration": 9, "interval": 0.5, "mirrors": 2, "linkRangeBonus": 0.2},
+      "desc": "旗立成阵，两枚阵眼同气连枝，射程再延两成。"
+    },
+    {
       "id": "nine_palace",
       "name": "九宫阵",
       "tier": 3,

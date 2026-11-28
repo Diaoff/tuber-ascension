@@ -141,6 +141,8 @@ export function fillShop(
     bossWave?: boolean;
     /** 坊市不出法宝（no_shop_weapon） */
     noWeapon?: boolean;
+    /** 货位保底至少一件该品类（诸葛「array_bias」：坊市常备阵法） */
+    biasClass?: string;
   } = {},
 ): void {
   const keep: (ShopGood | null)[] = [];
@@ -183,6 +185,30 @@ export function fillShop(
         const g = pickGood(used2, pool);
         const wg = g && g.kind === "weapon" ? g : pickWeaponOnly(pool);
         if (wg) slots[freeIdx] = wg;
+      }
+    }
+  }
+
+  // 阵道倾向：货位里一件该品类都没有时，替掉一格普通货，保证阵师永远有阵可买
+  if (opts.biasClass) {
+    const hasClass = slots.some(
+      (g) => g && g.kind === "weapon" && g.weapon?.class === opts.biasClass,
+    );
+    if (!hasClass) {
+      const cands = availableWeapons([opts.biasClass], opts.wave ?? 1);
+      if (cands.length) {
+        const used3 = new Set<string>(slots.filter(Boolean).map((g) => g!.id));
+        const free = cands.filter((id) => !used3.has(id));
+        const id = (free.length ? free : cands)[
+          Math.floor(Math.random() * (free.length ? free.length : cands.length))
+        ];
+        const g = fromWeapon(id);
+        if (g) {
+          const at = slots.findIndex((x, i) => !locked[i]);
+          const weak = slots.findIndex((x, i) => !locked[i] && x && x.kind === "weapon");
+          const idx = weak >= 0 ? weak : at;
+          if (idx >= 0) slots[idx] = g;
+        }
       }
     }
   }

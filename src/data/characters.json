@@ -137,11 +137,11 @@
       "slots": 6,
       "stats": { "engineering": 100, "speedPct": -20 },
       "locks": {},
-      "multipliers": { "ownWeaponDamage": 0.6 },
-      "rules": ["max_turrets:4"],
+      "multipliers": { "ownWeaponDamage": 0.6, "startMaterial": 45 },
+      "rules": ["array_bias", "max_turrets:6", "array_mastery:2"],
       "startWeapon": "array_disk",
-      "desc": "不爱动手，只爱布阵。人还没到，阵已经铺满了。",
-      "playstyle": "阵地流。阵道翻倍可铺四眼，但自己手里的法宝只有六成威力。"
+      "desc": "不爱动手，只爱布阵。坊市里常备阵法，人还没到，阵已经铺满了。",
+      "playstyle": "阵地流。阵道翻倍，阵眼威力 ×2 且久驻、同款可重复布到六眼，但自己手里的法宝只剩六成威力。"
     }
   ]
 }

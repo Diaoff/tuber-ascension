@@ -120,11 +120,14 @@ const weaponDps = (g) => (g.weapon ? g.weapon.damage / g.weapon.cooldown : 0);
 
 /** 最弱一件已装法宝：满窍时要靠炼化它给更强的法宝腾位 */
 function weakestWeapon(w) {
+  const arrayBuild = (w.stats.engineering ?? 0) >= 50;
   let idx = -1;
   let dps = Infinity;
   for (let i = 0; i < w.weapons.length; i++) {
     const inst = w.weapons[i];
-    const d = inst.def.damage / inst.def.cooldown;
+    // 阵道流卖货时保住阵法，先卖非阵法宝
+    let d = inst.def.damage / inst.def.cooldown;
+    if (arrayBuild) d *= inst.def.class === "array" ? 3 : 1;
     if (d < dps) { dps = d; idx = i; }
   }
   return { idx, dps };
@@ -149,7 +152,10 @@ function shopStep(w) {
         const d = weaponDps(g);
         // 同 id 同阶能合璧，买它等于直接上一阶，价值 ×2.2
         const mergeable = w.weapons.some((x) => x.baseId === g.id && x.tier === g.tier);
-        const score = 300 + (mergeable ? d * 2.2 : d) * 2;
+        // 阵道流（阵道 ≥ 50，即孟婆 / 诸葛）只认阵法：非阵法宝自家只有六成威力
+        const isArray = g.weapon?.class === "array";
+        const prof = (w.stats.engineering ?? 0) >= 50 ? (isArray ? 1 : 0.35) : (isArray ? 0.6 : 1);
+        const score = (300 + (mergeable ? d * 2.2 : d) * 2) * prof;
         if (score > bestScore) { bestScore = score; best = i; bestIsWeapon = true; }
       } else {
         // 灵石先留给法宝：只有余裕时才买丹药灵材，且每劫最多两件
