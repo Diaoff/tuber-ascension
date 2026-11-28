@@ -176,9 +176,10 @@ const b1 = await page.evaluate(() => {
   w.player.x = b.x + 90;
   w.player.y = b.y;
   w.player.hp = 999;
-  return { drain: !!ctrl.drain, playerHp: w.player.hp, bossHp: b.hp };
+  return { drain: !!ctrl.drain, playerHp: w.player.hp, bossHp: b.hp, cast: ctrl.cast?.name };
 });
 check("血魔开吸血通道", b1.drain === true, `drain ${b1.drain}`);
+check("施招后血条报招名（吸血）", b1.cast === "吸血", `cast ${b1.cast}`);
 
 const b2 = await page.evaluate(() => {
   const w = window.__world;
@@ -192,6 +193,17 @@ check(
   b2.bossHp > b1.bossHp && b2.playerHp < b1.playerHp,
   `劫主 ${Math.round(b1.bossHp)}→${Math.round(b2.bossHp)} / 玩家 ${b1.playerHp}→${Math.round(b2.playerHp)}`,
 );
+
+// 招名 2.2 秒后自己消失，否则血条下面会一直挂着上一招
+const b2b = await page.evaluate(() => {
+  const w = window.__world;
+  const b = w.enemies.find((e) => e.boss);
+  b.boss.cd = 99; // 别让它中途又放一招
+  const proto = Object.getPrototypeOf(w);
+  for (let i = 0; i < 16; i++) proto.update.call(w, 0.1, { x: 0, y: 0 });
+  return { cast: b.boss.cast?.name ?? null };
+});
+check("招名 2.2 秒后消失", b2b.cast === null, `cast ${b2b.cast}`);
 
 const b3 = await page.evaluate(() => {
   const w = window.__world;

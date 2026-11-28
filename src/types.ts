@@ -74,6 +74,8 @@ export interface BossCtrl {
   emergeAt?: { x: number; y: number } | null;
   /** 吸血通道 */
   drain?: { t: number; r: number; tick: number } | null;
+  /** 最近放的招式：HUD 血条下方显示招名，t 走完自动消失 */
+  cast?: { name: string; t: number } | null;
   /** 已触发过的一次性阶段（split / clones / storm） */
   marks?: string[];
 }

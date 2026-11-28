@@ -57,6 +57,19 @@ export const VIEW_H = 720;
 export const WORLD_W = 2400;
 export const WORLD_H = 1350;
 /** 一局打多少劫。M1 做 8 波验手感，M3 放长到 20 波走完整五层境界 */
+/** 招式默认名：JSON 里写 label 就用 label，没写就按 pattern 兜一个 */
+const PATTERN_NAME: Record<string, string> = {
+  barrage: "弹幕",
+  summon: "召来",
+  pillar: "地刺",
+  hazard: "毒痕",
+  burrow: "遁地",
+  drain: "吸取",
+  rain: "血雨",
+  stormRing: "雷环",
+  homing: "追珠",
+};
+
 export const LAST_WAVE = 20;
 
 /** 五行配色：斩光与弹体共用，让不同法宝的攻击一眼能分 */
@@ -2595,6 +2608,10 @@ export class World {
     const d = Math.hypot(dx, dy) || 1;
 
     if (b.intro <= 0) b.age += dt;
+    if (b.cast) {
+      b.cast.t -= dt;
+      if (b.cast.t <= 0) b.cast = null;
+    }
     const pct = e.hp / e.maxHp;
     // 骨甲只有白骨道人有；其余劫主的压迫感靠招式给，不靠减伤
     // 骨甲与狂暴只看数据：谁配了 armor / rage，谁才有这两态。
@@ -2788,6 +2805,8 @@ export class World {
         });
         break;
     }
+    // 招名给 HUD：优先读 JSON 的 label，"毒痕"这种只有特定劫主才说得通
+    e.boss!.cast = { name: m.label ?? PATTERN_NAME[m.pattern] ?? m.pattern, t: 2.2 };
   }
 
   /** 一次性阶段：读 enemies.json 的 stages，掉到阈值就触发一次 */

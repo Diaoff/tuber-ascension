@@ -33,6 +33,8 @@ export interface WeaponDef {
 /** 劫主招式：一条就是一次施法，`slot` 是「每 n 招里的第 k 招」 */
 export interface BossMove {
   pattern: "barrage" | "summon" | "pillar" | "hazard" | "burrow" | "drain" | "rain" | "stormRing" | "homing";
+  /** HUD 上显示的招名（「毒痕」「吸血」）；不写就按 pattern 用默认名 */
+  label?: string;
   /** "k/n"：castCount % n === k 时才可能命中 */
   slot?: string;
   rageOnly?: boolean;

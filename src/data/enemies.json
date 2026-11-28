@@ -217,6 +217,7 @@
       "moves": [
         {
           "pattern": "barrage",
+          "label": "狂骨弹幕",
           "slot": "0/3",
           "rageOnly": true,
           "count": 16,
@@ -225,6 +226,7 @@
         },
         {
           "pattern": "summon",
+          "label": "尸潮",
           "pctAbove": 0.6,
           "count": 2,
           "countRaged": 3,
@@ -234,6 +236,7 @@
         },
         {
           "pattern": "pillar",
+          "label": "骨刺",
           "slot": "1/2",
           "count": 1,
           "radius": 120,
@@ -243,6 +246,7 @@
         },
         {
           "pattern": "barrage",
+          "label": "鬼火弹幕",
           "count": 10,
           "countRaged": 16,
           "tone": "ghost",
@@ -284,6 +288,7 @@
       "moves": [
         {
           "pattern": "hazard",
+          "label": "毒痕",
           "slot": "0/3",
           "kind": "poison",
           "radius": 44,
@@ -293,11 +298,13 @@
         },
         {
           "pattern": "burrow",
+          "label": "遁地",
           "slot": "1/3",
           "cd": 2.6
         },
         {
           "pattern": "barrage",
+          "label": "毒弹幕",
           "slot": "2/3",
           "count": 9,
           "tone": "poison",
@@ -347,6 +354,7 @@
       "moves": [
         {
           "pattern": "rain",
+          "label": "血雨倾盆",
           "slot": "0/3",
           "marks": [
             "storm"
@@ -359,6 +367,7 @@
         },
         {
           "pattern": "rain",
+          "label": "血雨",
           "slot": "0/2",
           "count": 4,
           "radius": 48,
@@ -368,6 +377,7 @@
         },
         {
           "pattern": "drain",
+          "label": "吸血",
           "cd": 2.6
         }
       ],
@@ -421,6 +431,7 @@
       "moves": [
         {
           "pattern": "stormRing",
+          "label": "雷暴环",
           "slot": "0/3",
           "marks": [
             "storm"
@@ -433,6 +444,7 @@
         },
         {
           "pattern": "pillar",
+          "label": "雷柱",
           "slot": "0/3",
           "count": 4,
           "radius": 62,
@@ -442,6 +454,7 @@
         },
         {
           "pattern": "homing",
+          "label": "追踪雷珠",
           "slot": "1/3",
           "count": 6,
           "speed": 190,
@@ -453,6 +466,7 @@
         },
         {
           "pattern": "barrage",
+          "label": "雷弹幕",
           "slot": "2/3",
           "count": 12,
           "tone": "thunder",

@@ -149,6 +149,16 @@ function drawBossBar(ctx: CanvasRenderingContext2D, w: World): void {
     ctx.fillStyle = "#3d3524";
     ctx.fillText(`${Math.floor(boss.hp)} / ${Math.round(boss.maxHp)}`, x + bw - 10, y + bh / 2 + 1);
   }
+
+  // 最近施放的招式名：预警圈只有形状，不给名字就全靠猜
+  if (b.cast) {
+    const fade = Math.min(1, b.cast.t / 0.6);
+    // 右对齐到血条右端：居中会跟「第 N 劫 / 20 · 境界」那一行撞在一起
+    ctx.textAlign = "right";
+    ctx.font = `600 13px ${FONT}`;
+    ctx.fillStyle = `rgba(232,200,119,${0.9 * fade})`;
+    ctx.fillText(`劫主施法 · ${b.cast.name}`, x + bw - 8, y + bh + 14);
+  }
 }
 
 function drawMaterial(ctx: CanvasRenderingContext2D, w: World): void {
