@@ -220,6 +220,14 @@ export interface Minion {
 
 export type ShopKind = "weapon" | "pill" | "material" | "daoMark" | "accessory";
 
+/** 业障：黑市货折价卖，代价是一条永久的负词条 */
+export interface CurseDeal {
+  id: string;
+  name: string;
+  desc: string;
+  effect: Record<string, number>;
+}
+
 export interface ShopGood {
   kind: ShopKind;
   id: string;
@@ -231,6 +239,10 @@ export interface ShopGood {
   effect?: Record<string, number>;
   consume?: boolean;
   slots?: number;
+  /** 黑市货：划掉的原价 */
+  listPrice?: number;
+  /** 黑市货带的业障，买下即永久生效 */
+  curse?: CurseDeal;
 }
 
 export interface ShopState {

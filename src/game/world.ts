@@ -148,6 +148,8 @@ export class World {
   bonuses: Record<string, number> = {};
 
   weapons: WeaponInstance[] = [];
+  /** 已背的业障名（黑市货换来的），只用于展示与统计 */
+  debts: string[] = [];
   enemies: EnemyEntity[] = [];
   loots: Loot[] = [];
   slashes: Slash[] = [];
@@ -206,6 +208,7 @@ export class World {
     this.kills = 0;
     this.totalDamage = 0;
     this.bonuses = {};
+    this.debts = [];
     this.enemies = [];
     this.loots = [];
     this.slashes = [];
@@ -482,9 +485,12 @@ export class World {
     this.setTip(`悟道 · ${def.name}`);
     this.phase = "shop";
     fillShop(this.shop, shopSlotCount(this.stats), {
-      guaranteeWeapon: false,
+      // 前两劫一定要有一件法宝：否则开局坊市可能四格全是丹药，第一劫无从构建
+      guaranteeWeapon: this.wave <= 2,
       classes: this.allowedClasses,
       wave: this.wave,
+      luck: this.stats.luck ?? 0,
+      bossWave: !!waveByNum(this.wave)?.boss,
     });
     this.shop.sellSelect = -1;
     this.shop.rerollCost = BALANCE.economy.rerollBase;
@@ -524,12 +530,19 @@ export class World {
     this.shop.slots[index] = null;
     this.shop.locked[index] = false;
 
+    // 黑市货：先把业障记上，再结算法宝本身
+    if (good.curse) {
+      this.debts.push(good.curse.name);
+      this.applyEffect(good.curse.effect);
+    }
+
     this.shop.sellSelect = -1;
     const merged = good.kind === "weapon" ? this.tryMergeAll() : [];
+    const curseNote = good.curse ? `（受业障 · ${good.curse.name}）` : "";
     if (merged.length) {
-      this.setTip(`合璧！${good.name} → ${merged[merged.length - 1]}`);
+      this.setTip(`合璧！${good.name} → ${merged[merged.length - 1]}${curseNote}`);
     } else {
-      this.setTip(`已购得 ${good.name}`);
+      this.setTip(`已购得 ${good.name}${curseNote}`);
     }
     return "ok";
   }
@@ -546,6 +559,9 @@ export class World {
     fillShop(this.shop, shopSlotCount(this.stats), {
       classes: this.allowedClasses,
       wave: this.wave,
+      luck: this.stats.luck ?? 0,
+      bossWave: !!waveByNum(this.wave)?.boss,
+      guaranteeWeapon: this.wave <= 2,
     });
     this.shop.sellSelect = -1;
     return true;

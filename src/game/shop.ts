@@ -1,5 +1,5 @@
 import { BALANCE, ITEMS, WEAPONS } from "../config";
-import type { ShopGood, ShopState } from "../types";
+import type { CurseDeal, ShopGood, ShopState } from "../types";
 
 /** M1 只开放这批法宝，覆盖近战/远程/范围/召唤四类 */
 export const M1_WEAPON_IDS = [
@@ -9,6 +9,19 @@ export const M1_WEAPON_IDS = [
   "bronze_bell",
   "stone_lock",
   "soul_banner",
+];
+
+/**
+ * 业障池：黑市货永久带的负词条。数值 = base × 品阶，所以道品的黑市货便宜得离谱，
+ * 代价也重得离谱（-30% 术威）。
+ */
+const CURSE_POOL: { id: string; name: string; desc: string; stat: string; base: number }[] = [
+  { id: "fenshen", name: "焚身", desc: "术威受损", stat: "damagePct", base: -6 },
+  { id: "zhimai", name: "滞脉", desc: "出手变慢", stat: "attackSpeed", base: -4 },
+  { id: "zheshou", name: "折寿", desc: "气血上限受损", stat: "maxHpPct", base: -8 },
+  { id: "chanzu", name: "缠足", desc: "步法迟滞", stat: "speedPct", base: -6 },
+  { id: "mizhang", name: "迷障", desc: "灵识被遮，采灵变难", stat: "harvesting", base: -10 },
+  { id: "dunqi", name: "钝器", desc: "破妄之机变少", stat: "crit", base: -4 },
 ];
 
 /** M1 商品只到二阶 */
@@ -113,7 +126,14 @@ export function createShop(): ShopState {
 export function fillShop(
   shop: ShopState,
   count: number,
-  opts: { guaranteeWeapon?: boolean; classes?: string[] | null; wave?: number } = {},
+  opts: {
+    guaranteeWeapon?: boolean;
+    classes?: string[] | null;
+    wave?: number;
+    luck?: number;
+    /** 劫主波必开黑市，其余按概率 */
+    bossWave?: boolean;
+  } = {},
 ): void {
   const keep: (ShopGood | null)[] = [];
   const locks: boolean[] = [];
@@ -159,8 +179,51 @@ export function fillShop(
     }
   }
 
+  // 黑市：一格货折价卖，但永久带一条业障
+  const chance = clamp(
+    0.4 + (opts.luck ?? 0) * 0.003,
+    0.2,
+    0.85,
+  );
+  if (opts.bossWave || Math.random() < chance) {
+    injectBlackMarket(slots, locked);
+  }
+
   shop.slots = slots;
   shop.locked = locked;
+}
+
+/** 把一格普通货换成黑市货：六折价 + 一条按品阶缩放的业障 */
+function injectBlackMarket(slots: (ShopGood | null)[], locked: boolean[]): void {
+  if (slots.some((g) => g && g.curse)) return;
+  const pick = (): number[] =>
+    slots
+      .map((g, i) => (g && !locked[i] && !g.curse ? i : -1))
+      .filter((i) => i >= 0);
+
+  const candidates = pick();
+  if (!candidates.length) return;
+  const idx = candidates[Math.floor(Math.random() * candidates.length)];
+  const g = slots[idx];
+  if (!g) return;
+
+  const curseBase = CURSE_POOL[Math.floor(Math.random() * CURSE_POOL.length)];
+  const value = Math.round(curseBase.base * Math.max(1, g.tier));
+  const curse: CurseDeal = {
+    id: curseBase.id,
+    name: curseBase.name,
+    desc: curseBase.desc,
+    effect: { [curseBase.stat]: value },
+  };
+  const listPrice = g.price;
+  const ratio = 1 - BALANCE.economy.blackMarketDiscount;
+  slots[idx] = {
+    ...g,
+    name: `黑市 · ${g.name}`,
+    listPrice,
+    price: Math.max(1, Math.round(listPrice * ratio)),
+    curse,
+  };
 }
 
 function pickWeaponOnly(pool: string[]): ShopGood | null {

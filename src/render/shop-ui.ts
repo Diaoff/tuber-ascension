@@ -232,6 +232,12 @@ export function drawShop(
   const hpRatio = w.player.hp / w.player.maxHp;
   ctx.fillStyle = hpRatio > 0.5 ? "rgba(214,126,116,0.95)" : "rgba(232,120,106,1)";
   ctx.fillText(`气血 ${Math.ceil(w.player.hp)} / ${Math.round(w.player.maxHp)}`, 1236, 56);
+  if (w.debts.length) {
+    ctx.font = `600 13px ${FONT}`;
+    ctx.fillStyle = "rgba(212,122,118,0.92)";
+    ctx.fillText(`业障 ${w.debts.length} 条　${w.debts[w.debts.length - 1]}`, 1236, 78);
+    ctx.font = `600 15px ${FONT}`;
+  }
   ctx.textAlign = "center";
 
   const n = w.shop.slots.length;
@@ -278,15 +284,22 @@ function drawCard(
   }
 
   const color = TIER_COLOR[good.tier] ?? "#ccc";
+  const black = !!good.curse;
   const affordable = w.material >= good.price;
 
   // 卡片底
   ctx.save();
-  ctx.fillStyle = hovered ? "rgba(38,46,54,0.98)" : "rgba(28,34,41,0.96)";
+  ctx.fillStyle = black
+    ? hovered
+      ? "rgba(56,24,30,0.98)"
+      : "rgba(40,20,25,0.96)"
+    : hovered
+      ? "rgba(38,46,54,0.98)"
+      : "rgba(28,34,41,0.96)";
   roundRect(ctx, r.x, r.y, r.w, r.h, 12);
   ctx.fill();
 
-  ctx.strokeStyle = color;
+  ctx.strokeStyle = black ? "rgba(200,92,92,0.75)" : color;
   ctx.globalAlpha = hovered ? 0.85 : 0.45;
   ctx.lineWidth = hovered ? 2.5 : 1.5;
   roundRect(ctx, r.x, r.y, r.w, r.h, 12);
@@ -294,7 +307,7 @@ function drawCard(
   ctx.globalAlpha = 1;
 
   // 顶部品阶条
-  ctx.fillStyle = color;
+  ctx.fillStyle = black ? "#c45a5a" : color;
   ctx.globalAlpha = 0.16;
   roundRect(ctx, r.x + 1, r.y + 1, r.w - 2, 34, 11);
   ctx.fill();
@@ -303,8 +316,9 @@ function drawCard(
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
   ctx.font = `600 12px ${FONT}`;
-  ctx.fillStyle = color;
-  ctx.fillText(`${TIER_NAME[good.tier] ?? ""}　${KIND_NAME[good.kind] ?? ""}`, r.x + 14, r.y + 18);
+  ctx.fillStyle = black ? "rgba(232,150,150,0.95)" : color;
+  const head = `${black ? "黑市 · 业障货" : TIER_NAME[good.tier] ?? ""}　${KIND_NAME[good.kind] ?? ""}`;
+  ctx.fillText(head, r.x + 14, r.y + 18);
 
   // 占用灵窍标记（左对齐到压货按钮左侧，避免重叠）
   if (good.kind === "weapon" && good.slots) {
@@ -334,16 +348,33 @@ function drawCard(
   ctx.textAlign = "left";
   ctx.font = `700 24px ${FONT}`;
   ctx.fillStyle = "rgba(240,236,226,0.96)";
-  ctx.fillText(good.name, r.x + 14, r.y + 68);
+  let title = good.name;
+  while (ctx.measureText(title).width > r.w - 28 && title.length > 3) title = title.slice(0, -1);
+  ctx.fillText(title, r.x + 14, r.y + 68);
 
   // 描述
   ctx.font = `400 13px ${FONT}`;
   ctx.fillStyle = "rgba(232,226,214,0.6)";
-  const lines = wrap(ctx, good.desc, r.w - 28, 3);
+  const lines = wrap(ctx, good.desc, r.w - 28, black ? 2 : 3);
   let ly = r.y + 106;
   for (const line of lines) {
     ctx.fillText(line, r.x + 14, ly);
     ly += 20;
+  }
+
+  if (black && good.curse) {
+    const eff = good.curse.effect;
+    const stat = Object.keys(eff)[0] ?? "";
+    const val = eff[stat] ?? 0;
+    ctx.font = `600 12px ${FONT}`;
+    ctx.fillStyle = "rgba(226,124,120,0.95)";
+    const pct = stat === "damagePct" || stat === "maxHpPct" || stat === "speedPct";
+    const label = (STAT_NAME[stat] ?? stat).replace(/%$/, "");
+    ctx.fillText(
+      `业障 · ${good.curse.name}　${label} ${val}${pct ? "%" : ""}`,
+      r.x + 14,
+      r.y + 148,
+    );
   }
 
   // 数值区块（法宝给战斗数值，丹药灵材给功效条目）
@@ -403,6 +434,21 @@ function drawCard(
   ctx.font = `700 22px ${FONT}`;
   ctx.fillStyle = affordable ? "#59c2a8" : "#d0766a";
   ctx.fillText(String(good.price), r.x + 42, py);
+  if (good.listPrice) {
+    const pw = ctx.measureText(String(good.price)).width;
+    ctx.font = `500 13px ${FONT}`;
+    const tx = `原 ${good.listPrice}`;
+    const tw = ctx.measureText(tx).width;
+    const px2 = r.x + 42 + pw + 8;
+    ctx.fillStyle = "rgba(232,226,214,0.38)";
+    ctx.fillText(tx, px2, py);
+    ctx.strokeStyle = "rgba(232,226,214,0.4)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(px2, py + 1);
+    ctx.lineTo(px2 + tw, py + 1);
+    ctx.stroke();
+  }
 
   ctx.textAlign = "right";
   ctx.font = `500 13px ${FONT}`;

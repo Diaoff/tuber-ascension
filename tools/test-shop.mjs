@@ -72,7 +72,11 @@ await page.mouse.click(pt.x, pt.y);
 await page.waitForTimeout(250);
 s = await snap();
 console.log("购买后", JSON.stringify({ mat: s.mat, weapons: s.weapons, used: s.slotsUsed, covered: s.slots.filter(Boolean).length }));
-if (s.weapons.length !== 2) throw new Error("购买法宝失败");
+// 买到同款同阶会自动合璧，件数不增，此时以提示为准
+const merged = /合璧/.test(s.tip ?? "");
+if (s.weapons.length !== 2 && !merged) {
+  throw new Error(`购买法宝失败 tip=${s.tip} weapons=${JSON.stringify(s.weapons)}`);
+}
 
 // 压货：点第二张卡的压货按钮
 const lock = await page.evaluate(async () => {
