@@ -149,7 +149,7 @@ const TIER_SUFFIX: Record<number, string> = {
   4: "仙品",
   5: "道品",
 };
-const MERGE_MAX_TIER = 5;
+export const MERGE_MAX_TIER = 5;
 
 /** 劫主出场延迟（秒）：先清一波小妖再压上来 */
 const BOSS_INTRO_DELAY = 8;
@@ -804,8 +804,18 @@ export class World {
         return "empty";
       }
       const need = good.slots ?? 1;
-      if (this.usedSlots + need > this.slotLimit) {
-        this.setTip("灵窍已满");
+      // 同款同品阶买进来会被 tryMergeAll 立刻合璧：件数不变、占窍不变，
+      // 所以「灵窍已满」不该拦这种购买——这是升级，不是新占一个窍
+      const willMerge = !!good.id
+        && good.tier < MERGE_MAX_TIER
+        && this.weapons.some((it) => it.baseId === good.id && it.tier === good.tier);
+      if (!willMerge && this.usedSlots + need > this.slotLimit) {
+        const free = this.slotLimit - this.usedSlots;
+        this.setTip(
+          free <= 0
+            ? "灵窍已满 · 先炼化一件"
+            : `灵窍不足 · 需 ${need} 窍，余 ${free}`,
+        );
         return "slots";
       }
       if (good.weapon) this.weapons.push(this.makeWeapon(good.weapon, 0.3));

@@ -1,5 +1,5 @@
 import { TAU } from "../core/util";
-import type { World } from "../game/world";
+import { MERGE_MAX_TIER, type World } from "../game/world";
 import type { ShopGood } from "../types";
 
 const FONT = '"PingFang SC","Noto Sans SC","Hiragino Sans GB",sans-serif';
@@ -325,11 +325,16 @@ function drawCard(
   ctx.fillText(head, r.x + 14, r.y + 18);
 
   // 占用灵窍标记（左对齐到压货按钮左侧，避免重叠）
+  // 同款同品阶买进来会立刻合璧、件数与占窍都不变，所以满窍时这件反而该能买：
+  // 标成「可合璧 · 不占窍」，比一句「灵窍已满」更能说明为什么不拦
   if (good.kind === "weapon" && good.slots) {
+    const mergeable = !!good.id
+      && good.tier < MERGE_MAX_TIER
+      && w.weapons.some((it) => it.baseId === good.id && it.tier === good.tier);
     ctx.textAlign = "right";
     ctx.font = `500 11px ${FONT}`;
-    ctx.fillStyle = "rgba(232,226,214,0.55)";
-    ctx.fillText(`占 ${good.slots} 窍`, r.x + r.w - 62, r.y + 18);
+    ctx.fillStyle = mergeable ? "#e8c877" : "rgba(232,226,214,0.55)";
+    ctx.fillText(mergeable ? "可合璧 · 不占窍" : `占 ${good.slots} 窍`, r.x + r.w - 62, r.y + 18);
     ctx.textAlign = "left";
   }
 
