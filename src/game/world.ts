@@ -131,6 +131,8 @@ const MERGE_MAX_TIER = 5;
 
 /** 劫主出场延迟（秒）：先清一波小妖再压上来 */
 const BOSS_INTRO_DELAY = 8;
+/** 劫主锁波：倒计时走完后仍有这么多秒可斩首，期满遁走 */
+const BOSS_GATE_LIMIT = 30;
 
 export interface Burst {
   x: number;
@@ -215,6 +217,12 @@ export class World {
   private hitStop = 0;
   private bossTimer = 0;
   private bossSpawned = false;
+  /** 劫主锁波：倒计时已尽、劫主仍在时的剩余斩首时间 */
+  gateLeft = 0;
+  /** 本劫是否进过锁波（用于只提示一次） */
+  gateStarted = false;
+  /** 本劫劫主是否遁走（遁走只给三成劫赏） */
+  bossEscaped = false;
   /** 已发放到第几层境界（0 起，-1 为尚未发放） */
   private realmApplied = -1;
 
@@ -628,6 +636,9 @@ export class World {
     this.bossShots = [];
     this.bossTimer = cfg.boss ? BOSS_INTRO_DELAY : 0;
     this.bossSpawned = false;
+    this.gateLeft = 0;
+    this.gateStarted = false;
+    this.bossEscaped = false;
 
     // 紫霄：每劫开局自损气血（保底 1 点，不会自己把自己劈死）
     const selfDmg = this.ruleNum("self_damage_per_wave", 0);
@@ -662,12 +673,26 @@ export class World {
     }
     this.loots = [];
 
-    // 劫赏：每渡一劫得一笔灵石，保证坊市有得买
-    this.lastReward = 3 + this.wave;
+    // 劫赏：每渡一劫得一笔灵石，保证坊市有得买；劫主遁走则只给三成
+    this.lastReward = this.bossEscaped ? Math.ceil((3 + this.wave) / 3) : 3 + this.wave;
     this.material += this.lastReward;
+    if (this.bossEscaped) {
+      this.shake = Math.max(this.shake, 14);
+      this.floaters.push({
+        x: this.player.x,
+        y: this.player.y - 74,
+        vy: -22,
+        text: `劫主遁走 · 劫赏只得 ${this.lastReward}`,
+        color: "#c9776a",
+        life: 2.4,
+        maxLife: 2.4,
+        size: 28,
+      });
+    }
 
     if (this.wave >= LAST_WAVE) {
-      this.phase = "win";
+      // 最后一劫的劫主遁走 = 功亏一篑，不算通关
+      this.phase = this.bossEscaped ? "dead" : "win";
       this.settleRun();
       return;
     }
@@ -998,10 +1023,37 @@ export class World {
     p.x = clamp(p.x, p.r + 6, WORLD_W - p.r - 6);
     p.y = clamp(p.y, p.r + 6, WORLD_H - p.r - 6);
 
-    this.timeLeft -= dt;
+    if (this.timeLeft > 0) this.timeLeft = Math.max(0, this.timeLeft - dt);
     if (this.timeLeft <= 0) {
-      this.endWave();
-      return;
+      // 劫主锁波：倒计时走完而劫主还站着，不许过劫，改限时斩首；期满则遁走
+      const bossAlive = this.bossSpawned && this.enemies.some((e) => e.boss && e.hp > 0);
+      if (bossAlive) {
+        if (!this.gateStarted) {
+          this.gateStarted = true;
+          this.gateLeft = BOSS_GATE_LIMIT;
+          this.shake = Math.max(this.shake, 8);
+          this.floaters.push({
+            x: this.player.x,
+            y: this.player.y - 74,
+            vy: -18,
+            text: `劫主未除 · 限 ${BOSS_GATE_LIMIT} 秒斩首`,
+            color: "#f0a58a",
+            life: 2.2,
+            maxLife: 2.2,
+            size: 26,
+          });
+        }
+        this.gateLeft -= dt;
+        if (this.gateLeft <= 0) {
+          this.gateLeft = 0;
+          this.bossEscaped = true;
+          this.endWave();
+          return;
+        }
+      } else {
+        this.endWave();
+        return;
+      }
     }
 
     this.updateSpawn(dt);
@@ -1052,6 +1104,8 @@ export class World {
   private updateSpawn(dt: number): void {
     const cfg = this.waveCfg;
     if (!cfg) return;
+    // 锁波开始后不再补兵：最后一程是斩首，不是继续清场
+    if (this.timeLeft <= 0) return;
     if (this.spawned >= this.waveBudget) return;
 
     this.spawnTimer -= dt;
