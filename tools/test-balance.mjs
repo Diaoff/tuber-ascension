@@ -90,10 +90,10 @@ const run = await page.evaluate(async () => {
   const d250 = w.rollDamage(fakeDef, fakeEnemy, false);
   w.stats.damagePct = 0;
 
-  // G. 噬灵封顶 10%，孟婆 ×2 后 20%
+  // G. 噬灵：属性封顶 10%，孟婆 ×2 后 20%（上限调高，让百分比成为瓶颈）
   const p0 = w.player; // startRun 会换新 player 对象，别用早先的引用
   p0.hp = 10;
-  p0.maxHp = 100;
+  p0.maxHp = 1000;
   w.stats.lifesteal = 30;
   w.lsCd = 0;
   w.spawnAt("fox_spirit", p0.x + 10, p0.y);
@@ -106,7 +106,7 @@ const run = await page.evaluate(async () => {
   w.phase = "wave";
   const p1 = w.player;
   p1.hp = 10;
-  p1.maxHp = 100;
+  p1.maxHp = 1000;
   w.stats.lifesteal = 30;
   w.lsCd = 0;
   w.spawnAt("fox_spirit", p1.x + 10, p1.y);
@@ -114,6 +114,46 @@ const run = await page.evaluate(async () => {
   lsE2.hp = 1000;
   w.applyHit(lsE2, 100, false);
   const gainM = p1.hp - 10;
+
+  // H. 单次噬灵回复封顶：500 伤害 × 10% 本应回 50，maxHp 100 时只给 5
+  const p2 = w.player;
+  w.startRun("tulingzi");
+  w.update = () => {};
+  w.phase = "wave";
+  const p2b = w.player;
+  p2b.hp = 5;
+  p2b.maxHp = 100;
+  w.stats.lifesteal = 50;
+  w.lsCd = 0;
+  w.spawnAt("fox_spirit", p2b.x + 10, p2b.y);
+  const bigE = w.enemies[w.enemies.length - 1];
+  bigE.hp = 5000;
+  w.applyHit(bigE, 500, false);
+  const gainCap = p2b.hp - 5;
+
+  // I. 用户报的组合：诛仙剑阵 + 噬纹，20 只怪一波清空，回血不得超过 35% 上限
+  w.startRun("tulingzi");
+  w.update = () => {};
+  w.phase = "wave";
+  const w3 = w.player;
+  w3.maxHp = 300;
+  w3.hp = 90;
+  w.stats.lifesteal = 30;
+  w.stats.damagePct = 200;
+  w.stats.melee = 150;
+  const its = await import("/src/config.ts");
+  w.applyItem(its.ITEMS.find((x) => x.id === "devour_mark"));
+  for (let i = 0; i < 20; i++) {
+    w.spawnAt("fox_spirit", w3.x + 60 + Math.random() * 200, w3.y + Math.random() * 200);
+    const e = w.enemies[w.enemies.length - 1];
+    e.hp = 40;
+    e.maxHp = 40;
+    e.damage = 0;
+  }
+  const defArr = its.WEAPONS.find((x) => x.id === "immortal_slayer");
+  w.castSwordArray(defArr, w.enemies[0]);
+  for (let i = 0; i < 16; i++) w.updateFx(0.1);
+  const gainArray = w3.hp - 90;
 
   return {
     fullCount,
@@ -128,6 +168,8 @@ const run = await page.evaluate(async () => {
     d250,
     gainT,
     gainM,
+    gainCap,
+    gainArray,
   };
 });
 
@@ -141,6 +183,8 @@ ok("软上限 100% 全价", Math.abs(run.d100 - 200) < 1e-6, `${run.d100}`);
 ok("250% 只到 275（超出半价）", Math.abs(run.d250 - 275) < 1e-6, `${run.d250}`);
 ok("噬灵封顶 10%", Math.abs(run.gainT - 10) < 0.5, `${run.gainT}`);
 ok("孟婆噬灵翻倍 20%", Math.abs(run.gainM - 20) < 0.5, `${run.gainM}`);
+ok("单次噬灵封顶 5% 上限", Math.abs(run.gainCap - 5) < 0.5, `${run.gainCap}`);
+ok("剑阵清场回血 < 35% 上限", run.gainArray > 0 && run.gainArray < 105, `回 ${run.gainArray.toFixed(0)} / 300`);
 
 await browser.close();
 if (fails.length) {

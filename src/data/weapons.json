@@ -96,10 +96,10 @@
       "price": 220,
       "special": {
         "type": "burstArray",
-        "chargeTime": 2.0,
+        "chargeTime": 2.4,
         "radius": 320,
         "ticks": 4,
-        "damageRatio": 0.7
+        "damageRatio": 0.6
       },
       "desc": "祭剑蓄势两息，放出覆盖半屏的诛仙剑阵。"
     },

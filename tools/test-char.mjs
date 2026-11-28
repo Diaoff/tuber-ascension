@@ -111,6 +111,7 @@ await setup("mengpo");
     const w = window.__world;
     w.bonuses.lifesteal = 50; // 50% → 上限 15%，孟婆 ×2 到 30%
     w.recomputeStats();
+    w.player.maxHp = 1000; // 上限调高，避免「单次噬灵封顶 5%」卡住百分比对比
     w.player.hp = 40;
     const before = w.player.hp;
     w.applyHit(w.enemies[0], 100, false, "");

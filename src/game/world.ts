@@ -212,6 +212,8 @@ export class World {
   itemFlags: Record<string, number> = {};
   /** 噬灵冷却：每次命中最多 0.1 秒回一次，避免高攻速把回血刷成无敌 */
   lsCd = 0;
+  /** 击杀回血（噬纹）的内部冷却：防剑阵一波清场时几十次触发叠成一条命 */
+  killHealCd = 0;
   /** 幻纹的遁影：闪避成功留在原地的一道残影，附近妖物会先扑它 */
   decoy: { x: number; y: number; t: number } | null = null;
   /** 命中计数（雷纹这类「每 N 次」的道具要用） */
@@ -392,6 +394,7 @@ export class World {
     this.linkedRules = [];
     this.itemFlags = {};
     this.lsCd = 0;
+    this.killHealCd = 0;
     this.hitCount = 0;
     this.bus.clear();
     this.bossSlain = [];
@@ -613,6 +616,8 @@ export class World {
       this.bus.on(
         "kill",
         () => {
+          if (this.killHealCd > 0) return;
+          this.killHealCd = 0.35;
           this.player.hp = Math.min(this.player.maxHp, this.player.hp + (this.player.maxHp * pct) / 100);
         },
         tag,
@@ -2846,7 +2851,9 @@ export class World {
     const lsCap = BALANCE.caps.lifesteal;
     const ls = Math.min(lsCap * lsMult, ((this.stats.lifesteal ?? 0) / 100) * lsMult);
     if (ls > 0 && this.lsCd <= 0) {
-      this.player.hp = Math.min(this.player.maxHp, this.player.hp + dmg * ls);
+      // 单次噬灵最多回 5% 上限：一刀 800 伤害也只回这么多，否则剑阵/星斗一次糊脸直接满血
+      const heal = Math.min(dmg * ls, this.player.maxHp * 0.05);
+      this.player.hp = Math.min(this.player.maxHp, this.player.hp + heal);
       this.lsCd = 0.1;
     }
 
