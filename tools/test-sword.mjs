@@ -203,14 +203,14 @@ check(
 await setup();
 await page.evaluate(() => {
   const w = window.__world;
-  w.stats.crit = 100;
+  w.stats.crit = 0;
   const def = window.__W.find((d) => d.id === "bamboo_sword");
   w.swordStrike(def, w.enemies[0]);
 });
 const plain = await page.evaluate(() => window.__world.enemies.map((e) => 9999 - e.hp));
 check(
-  "普通剑不误触贯穿（只有主目标掉血）",
-  plain[0] > 0 && plain[1] === 0 && plain[2] === 0,
+  "普通剑也群攻：身后最近一只吃 60%，再远不连带",
+  plain[0] > 0 && Math.abs(plain[1] - plain[0] * 0.6) < 1 && plain[2] === 0,
   plain.map((d) => d.toFixed(1)).join(" / "),
 );
 

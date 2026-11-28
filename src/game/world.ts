@@ -1751,22 +1751,29 @@ export class World {
       this.sweepFx(px, py, ang, 1.7, radius, def, crit);
     }
 
+    // 钝器/杵：近战就该是抡一片。以玩家为心、朝目标方向铺扇形，
+    // 主目标全额，扇内其余 80%（不再围着单只怪画 70 半径的小圈）。
     if (aoe) {
-      const radius = sp?.radius ?? 70;
+      const fanArc = sp?.arc ?? 1.35;
+      let extra = 0;
       for (const e of this.enemies) {
         if (e === target || e.hp <= 0) continue;
-        if (dist(e.x, e.y, target.x, target.y) < radius + e.r) {
-          this.applyHit(e, dmg * 0.55, false, def.element);
-        }
+        if (dist(px, py, e.x, e.y) > range + e.r) continue;
+        if (Math.abs(angleDiff(Math.atan2(e.y - py, e.x - px), ang)) > fanArc / 2) continue;
+        this.applyHit(e, dmg * 0.8, false, def.element);
+        extra++;
       }
-      this.bursts.push({
-        x: target.x,
-        y: target.y,
-        r: radius,
-        life: 0.24,
-        maxLife: 0.24,
-        color: "rgba(255,240,210,0.5)",
-      });
+      if (extra > 0) {
+        this.sweepFx(px, py, ang, fanArc, range, def, false);
+        this.bursts.push({
+          x: target.x,
+          y: target.y,
+          r: 54,
+          life: 0.2,
+          maxLife: 0.2,
+          color: "rgba(255,240,210,0.5)",
+        });
+      }
     }
   }
 
@@ -1859,14 +1866,15 @@ export class World {
     // 剑类也吃「命中触发」类特效：疾风剑越斩越快
     this.onMeleeHit(def);
 
-    // 青霜剑：暴击时顺着剑势穿透，连带目标身后的敌人
-    if (crit && sp?.type === "pierceOnCrit") {
-      this.cleaveAlong(def, target, dmg, 46, sp.count ?? 2, sp.ratio ?? 0.6);
-    }
-
-    // 太虚剑：不靠暴击，剑势本身就是一道走廊
+    // 近战即群攻：剑势本身就是一条走廊，普通剑也会带走身后最近一只，
+    // 青霜（暴击贯通）/太虚（固定贯通）只是把走廊加长加宽。
     if (sp?.type === "cleave") {
       this.cleaveAlong(def, target, dmg, sp.width ?? 52, sp.count ?? 2, sp.ratio ?? 0.7);
+    } else if (sp?.type === "pierceOnCrit") {
+      const n = crit ? sp.count ?? 2 : 1;
+      this.cleaveAlong(def, target, dmg, 46, n, crit ? sp.ratio ?? 0.6 : 0.5);
+    } else {
+      this.cleaveAlong(def, target, dmg, 40, 1, 0.6);
     }
   }
 

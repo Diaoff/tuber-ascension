@@ -162,6 +162,35 @@ const sweep = await run(async () => {
 });
 check("狐尾鞭扇内三个中、扇外一个不中", sweep.lost[0] > 0 && sweep.lost[1] > 0 && sweep.lost[2] > 0 && sweep.lost[3] === 0, JSON.stringify(sweep));
 
+// ---- 石锁同扇面「抡一片」：正面两只都掉血、身后那只不中，副目标 80%
+const fan = await run(async () => {
+  const { WEAPONS } = await import("/src/config.ts");
+  const w = window.__world;
+  const def = WEAPONS.find((x) => x.id === "stone_lock");
+  const px = w.player.x;
+  const py = w.player.y;
+  w.enemies = [];
+  const put = (x, y) => {
+    w.spawnAt("mountain_imp", px + x, py + y);
+    const e = w.enemies[w.enemies.length - 1];
+    e.maxHp = 1e9;
+    e.hp = 1e9;
+    return e;
+  };
+  const main = put(100, 0);
+  const side = put(75, -35);
+  const back = put(-100, 0);
+  const before = [main, side, back].map((x) => x.hp);
+  w.meleeStrike(def, main, true);
+  const lost = [main, side, back].map((x, i) => Math.round(before[i] - x.hp));
+  return { lost, ratio: lost[1] / lost[0] };
+});
+check(
+  "钝器扇形：正面两只都中、扇外不中，副目标 80%",
+  fan.lost[0] > 0 && Math.abs(fan.ratio - 0.8) < 0.06 && fan.lost[2] === 0,
+  JSON.stringify(fan.lost) + ` ×${fan.ratio.toFixed(2)}`,
+);
+
 const failed = results.filter((r) => !r.ok);
 console.log(errs.length ? errs.join("\n") : "NO_ERRORS");
 console.log(failed.length ? "FAIL" : "PASS");
