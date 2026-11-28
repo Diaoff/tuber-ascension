@@ -194,6 +194,20 @@ const run = await page.evaluate(
     const turretW4 = w.turrets.length;
     const zhenMark = { turretW3, turretW4, power: w.itemFlags.turretPowerPct };
 
+    // 14) 幻纹：闪避成功留下残影，妖物先扑它
+    w.applyItem(byId("illusion_mark"));
+    w.player.maxHp = 100000;
+    w.player.hp = 100000;
+    w.stats.dodge = 60;
+    w.decoy = null;
+    for (let i = 0; i < 60 && !w.decoy; i++) {
+      w.player.iframes = 0;
+      w.player.shield = 0;
+      w.damagePlayer(10);
+    }
+    const decoy = w.decoy ? { x: w.decoy.x, y: w.decoy.y, t: w.decoy.t } : null;
+    const illusion = { decoy, flag: w.itemFlags.afterimageOnDodge, taunt: w.itemFlags.tauntDuration };
+
     // 10) 换局清干净：道具 / 链接 / 订阅全撤
     w.startRun("qingshuang");
     w.update = () => {};
@@ -218,6 +232,7 @@ const run = await page.evaluate(
       taiji,
       zhen,
       zhenMark,
+      illusion,
       fresh,
       enemyId,
     };
@@ -292,6 +307,9 @@ fail(
   run.zhenMark.turretW3 >= 1 && run.zhenMark.turretW4 >= 1,
   "阵纹没在每劫开局落阵眼：" + JSON.stringify(run.zhenMark),
 );
+// 14) 幻纹
+fail(run.illusion.flag === 1 && run.illusion.taunt === 1, "幻纹开关没记上：" + JSON.stringify(run.illusion));
+fail(!!run.illusion.decoy && run.illusion.decoy.t > 0.3, "闪避没留残影：" + JSON.stringify(run.illusion));
 // 10) 换局
 fail(
   run.fresh.held === 0 && run.fresh.linked === 0 && run.fresh.flags === 0 && run.fresh.subs === 0,

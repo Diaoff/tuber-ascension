@@ -45,6 +45,7 @@ export function drawWorld(
   drawBossShots(ctx, w, time);
   drawMinions(ctx, w, time);
   drawSlashes(ctx, w);
+  drawDecoy(ctx, w, time);
   drawPlayer(ctx, w, time);
   drawFloaters(ctx, w);
 
@@ -1283,6 +1284,27 @@ function drawSlashes(ctx: CanvasRenderingContext2D, w: World): void {
       drawRune(ctx, s.x2, s.y2, Math.atan2(s.y2 - s.y1, s.x2 - s.x1), runes, k, stroke, 18);
     }
   }
+}
+
+
+/** 幻纹的残影：一圈半透明的虚影，让敌人扑过去的那点时间看得见 */
+function drawDecoy(ctx: CanvasRenderingContext2D, w: World, time: number): void {
+  const d = w.decoy;
+  if (!d || d.t <= 0) return;
+  const k = Math.min(1, d.t);
+  ctx.save();
+  ctx.globalAlpha = 0.32 * k;
+  ctx.fillStyle = "#9fd6ff";
+  ctx.beginPath();
+  ctx.ellipse(d.x, d.y, 19, 17, 0, 0, TAU);
+  ctx.fill();
+  ctx.globalAlpha = 0.16 * k;
+  ctx.strokeStyle = "#9fd6ff";
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.arc(d.x, d.y, 26 + Math.sin(time * 8) * 2, 0, TAU);
+  ctx.stroke();
+  ctx.restore();
 }
 
 function drawPlayer(

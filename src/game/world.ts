@@ -211,6 +211,8 @@ export class World {
   itemFlags: Record<string, number> = {};
   /** 噬灵冷却：每次命中最多 0.1 秒回一次，避免高攻速把回血刷成无敌 */
   lsCd = 0;
+  /** 幻纹的遁影：闪避成功留在原地的一道残影，附近妖物会先扑它 */
+  decoy: { x: number; y: number; t: number } | null = null;
   /** 命中计数（雷纹这类「每 N 次」的道具要用） */
   hitCount = 0;
   lastReward = 0;
@@ -407,6 +409,7 @@ export class World {
     this.pending = [];
     this.arrays = [];
     this.turrets = [];
+    this.decoy = null;
     this.barrages = [];
     this.rains = [];
     this.weapons = [];
@@ -1382,6 +1385,14 @@ export class World {
 
     const p = this.player;
     p.iframes = Math.max(0, p.iframes - dt);
+    if (this.decoy) {
+      this.decoy.t -= dt;
+      if (this.decoy.t <= 0) this.decoy = null;
+    }
+    if (p.shieldT && p.shieldT > 0) {
+      p.shieldT -= dt;
+      if (p.shieldT <= 0) p.shield = 0;
+    }
     p.hurt = Math.max(0, p.hurt - dt);
     this.lsCd = Math.max(0, this.lsCd - dt);
 
@@ -3560,8 +3571,9 @@ export class World {
     e.ky *= Math.max(0, 1 - dt * 9);
 
     const p = this.player;
-    const dx = p.x - e.x;
-    const dy = p.y - e.y;
+    const chase = this.decoy && this.decoy.t > 0 ? this.decoy : p;
+    const dx = chase.x - e.x;
+    const dy = chase.y - e.y;
     const l = Math.hypot(dx, dy) || 1;
     const nx = dx / l;
     const ny = dy / l;
@@ -3702,6 +3714,9 @@ export class World {
     const dodgeChance = Math.min(0.6, (this.stats.dodge ?? 0) / 100);
     if (dodgeChance > 0 && Math.random() < dodgeChance) {
       p.iframes = Math.max(p.iframes, 0.18);
+      if (this.itemFlags.afterimageOnDodge) {
+        this.decoy = { x: p.x, y: p.y, t: this.itemFlags.tauntDuration ?? 1 };
+      }
       this.floaters.push({
         x: p.x,
         y: p.y - p.r - 10,

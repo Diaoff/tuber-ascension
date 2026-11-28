@@ -34,7 +34,7 @@ npm run dev
 | 悟道稀有度与换一批 | 完成（四选一 / Lv5 保妙悟 / Lv12 保顿悟 / 花灵石重摇） |
 | 道具系统（34 件买断） | 完成（灵材 / 道纹 / 配饰，属性 / 开关 / 链接 / 回调四路落地，自带业障可还愿） |
 | 事件总线 | 完成（9 个事件、同步派发、换局自动清订阅） |
-| 护体与镇纹 | 完成（太极纹攒盾先接伤害、镇纹击退 +80% 且被推开的妖物多受 20%） |
+| 护体 / 镇纹 / 遁影 | 完成（太极纹攒盾先接伤害、镇纹击退 +80% 且被推开的妖物多受 20%、幻纹闪避留残影引怪） |
 | 灵石吸引与锁定追踪 | 完成 |
 | 灵果回血、劫赏 | 完成 |
 | 20 波完整闭环 | 完成（约 11 分钟一局，可通关） |
@@ -494,7 +494,7 @@ npm run dev
 | `shopRefresh` | `enterShop()` 铺完货 | `{ wave }` |
 | `buy` | `applyItem()` 末尾 | `{ kind, def }` |
 
-换局时 `bus.clear()`，靠 `offTag` 订阅的回调不会漏到下一局。现在接了 handler 的 special 是 `healOnKill`（噬纹）、`nthHitThunder`（雷纹）与 `turretPerWave`（阵纹，每劫开局在脚边落一枚虚阵，8 秒 / 0.9 秒一炮，强度吃 `turretPowerPct`）；太极纹的护盾与镇纹的击退加伤不挂总线，直接走 `itemFlags` + `damagePlayer()` / `applyHit()` 里的分支——护盾有独立的 `player.shield / shieldT`，受伤时先扣盾，吃进去的伤害再按 `damageToShieldPct` 攒回盾，圈越厚越亮。遁影（幻纹）仍是数据保留，留给下一轮。
+换局时 `bus.clear()`，靠 `offTag` 订阅的回调不会漏到下一局。现在接了 handler 的 special 是 `healOnKill`（噬纹）、`nthHitThunder`（雷纹）、`turretPerWave`（阵纹，每劫开局在脚边落一枚虚阵，8 秒 / 0.9 秒一炮，强度吃 `turretPowerPct`）与 `afterimageOnDodge`（幻纹，闪避成功在原地留一道残影，1 秒内附近妖物改扑残影）；太极纹的护盾与镇纹的击退加伤不挂总线，直接走 `itemFlags` + `damagePlayer()` / `applyHit()` 里的分支——护盾有独立的 `player.shield / shieldT`，受伤时先扣盾，吃进去的伤害再按 `damageToShieldPct` 攒回盾，圈越厚越亮。`items.json` 里所有 `special` 至此全部有实现，没有「写进数据但没落地」的条目。
 
 
 ### 同款可以攒两件，但要自己合璧
