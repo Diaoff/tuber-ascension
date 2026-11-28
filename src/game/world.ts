@@ -1154,53 +1154,79 @@ export class World {
     const dmg = this.rollDamage(def, target, crit);
     this.dealSwordHit(target, dmg, crit, def.element, baseAng, def.tier);
 
+    // 剑类也吃「命中触发」类特效：疾风剑越斩越快
+    this.onMeleeHit(def);
+
     // 青霜剑：暴击时顺着剑势穿透，连带目标身后的敌人
     if (crit && sp?.type === "pierceOnCrit") {
-      const dx = target.x - px;
-      const dy = target.y - py;
-      const l = Math.hypot(dx, dy) || 1;
-      const hits: { e: EnemyEntity; along: number }[] = [];
-      for (const e of this.enemies) {
-        if (e === target || e.hp <= 0) continue;
-        const ex = e.x - px;
-        const ey = e.y - py;
-        const along = (ex * dx + ey * dy) / l;
-        const perp = Math.abs(ex * dy - ey * dx) / l;
-        if (along > 0 && perp < 46 + e.r * 0.5) hits.push({ e, along });
-      }
-      hits.sort((a, b) => a.along - b.along);
-      const n = Math.min(sp.count ?? 2, hits.length);
-      let tipX = target.x;
-      let tipY = target.y;
-      for (let i = 0; i < n; i++) {
-        const h = hits[i];
-        this.applyHit(h.e, dmg * (sp.ratio ?? 0.6), false, def.element);
-        tipX = h.e.x;
-        tipY = h.e.y;
-      }
-      if (n > 0) {
-        this.slashes.push({
-          x1: px,
-          y1: py,
-          x2: tipX,
-          y2: tipY,
-          life: 0.18,
-          maxLife: 0.18,
-          crit: true,
-          color: elementColor(def.element),
-          weight: 1.4,
-          tier: def.tier,
-        });
-        this.bursts.push({
-          x: target.x,
-          y: target.y,
-          r: 36,
-          life: 0.2,
-          maxLife: 0.2,
-          color: "rgba(170,225,255,0.55)",
-        });
-      }
+      this.cleaveAlong(def, target, dmg, 46, sp.count ?? 2, sp.ratio ?? 0.6);
     }
+
+    // 太虚剑：不靠暴击，剑势本身就是一道走廊
+    if (sp?.type === "cleave") {
+      this.cleaveAlong(def, target, dmg, sp.width ?? 52, sp.count ?? 2, sp.ratio ?? 0.7);
+    }
+  }
+
+  /**
+   * 顺剑势贯通：主目标之外，沿「玩家→目标」这条宽度 width 的走廊，
+   * 由近到远结算 count 个敌人，每个吃 dmg × ratio（不暴击、不吃暴击倍率）。
+   * 返回打到的最远点，供斩光画一条长线。
+   */
+  private cleaveAlong(
+    def: WeaponDef,
+    target: EnemyEntity,
+    dmg: number,
+    width: number,
+    count: number,
+    ratio: number,
+  ): void {
+    const px = this.player.x;
+    const py = this.player.y;
+    const dx = target.x - px;
+    const dy = target.y - py;
+    const l = Math.hypot(dx, dy) || 1;
+    const hits: { e: EnemyEntity; along: number }[] = [];
+    for (const e of this.enemies) {
+      if (e === target || e.hp <= 0) continue;
+      const ex = e.x - px;
+      const ey = e.y - py;
+      const along = (ex * dx + ey * dy) / l;
+      const perp = Math.abs(ex * dy - ey * dx) / l;
+      if (along > 0 && perp < width + e.r * 0.5) hits.push({ e, along });
+    }
+    hits.sort((a, b) => a.along - b.along);
+    const n = Math.min(count, hits.length);
+    if (n === 0) return;
+
+    let tipX = target.x;
+    let tipY = target.y;
+    for (let i = 0; i < n; i++) {
+      const h = hits[i];
+      this.applyHit(h.e, dmg * ratio, false, def.element);
+      tipX = h.e.x;
+      tipY = h.e.y;
+    }
+    this.slashes.push({
+      x1: px,
+      y1: py,
+      x2: tipX,
+      y2: tipY,
+      life: 0.18,
+      maxLife: 0.18,
+      crit: false,
+      color: elementColor(def.element),
+      weight: 1.4 + Math.min(0.6, n * 0.2),
+      tier: def.tier,
+    });
+    this.bursts.push({
+      x: target.x,
+      y: target.y,
+      r: 36,
+      life: 0.2,
+      maxLife: 0.2,
+      color: "rgba(170,225,255,0.55)",
+    });
   }
 
   /** 打出一记剑光并结算伤害 */

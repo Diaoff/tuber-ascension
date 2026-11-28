@@ -666,6 +666,76 @@
       "price": 100,
       "special": null,
       "desc": "无咎者不悔。剑上无纹无饰，出鞘只为收鞘。"
+    },
+    {
+      "id": "zhuyue_sword",
+      "name": "逐月剑",
+      "tier": 3,
+      "class": "sword",
+      "slots": 1,
+      "tags": [
+        "melee",
+        "fast"
+      ],
+      "damage": 13,
+      "cooldown": 0.5,
+      "range": 165,
+      "critBonus": 6,
+      "element": "water",
+      "price": 58,
+      "special": {
+        "type": "bonusVsTag",
+        "tag": "ren",
+        "value": 0.25
+      },
+      "desc": "追月而斩，专断人心。对邪修与傀儡师额外加伤。"
+    },
+    {
+      "id": "gale_sword",
+      "name": "疾风剑",
+      "tier": 4,
+      "class": "sword",
+      "slots": 1,
+      "tags": [
+        "melee",
+        "fast"
+      ],
+      "damage": 18,
+      "cooldown": 0.6,
+      "range": 180,
+      "critBonus": 8,
+      "element": "wood",
+      "price": 100,
+      "special": {
+        "type": "rampingAttackSpeed",
+        "perHit": 0.03,
+        "cap": 0.6
+      },
+      "desc": "剑随身转，越斩越快。每一次命中都让下一剑更急。"
+    },
+    {
+      "id": "taixu_sword",
+      "name": "太虚剑",
+      "tier": 5,
+      "class": "sword",
+      "slots": 1,
+      "tags": [
+        "melee",
+        "heavy"
+      ],
+      "damage": 28,
+      "cooldown": 0.7,
+      "range": 195,
+      "critBonus": 10,
+      "element": "metal",
+      "price": 210,
+      "special": {
+        "type": "cleave",
+        "ratio": 0.7,
+        "count": 2,
+        "width": 52
+      },
+      "desc": "一剑横贯太虚，剑势过处，沿途妖物一并断去。"
     }
   ]
 }

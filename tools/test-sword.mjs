@@ -142,6 +142,62 @@ const a1 = await page.evaluate(() => {
   );
 }
 
+// ---- 逐月剑：对人族 +25%（邪修、傀儡师）
+await setup();
+await page.evaluate(() => {
+  const w = window.__world;
+  w.stats.crit = 0;
+  w.enemies[0].tags = ["ren"];
+  const def = window.__W.find((d) => d.id === "zhuyue_sword");
+  w.swordStrike(def, w.enemies[0]);
+  window.__vsRen = 9999 - w.enemies[0].hp;
+});
+await setup();
+await page.evaluate(() => {
+  const w = window.__world;
+  w.stats.crit = 0;
+  w.enemies[0].tags = ["yao"];
+  const def = window.__W.find((d) => d.id === "zhuyue_sword");
+  w.swordStrike(def, w.enemies[0]);
+  window.__vsYao = 9999 - w.enemies[0].hp;
+});
+{
+  const vsRen = await page.evaluate(() => window.__vsRen);
+  const vsYao = await page.evaluate(() => window.__vsYao);
+  check(
+    "逐月剑对人 +25%",
+    Math.abs(vsRen - vsYao * 1.25) < 1,
+    `对人 ${vsRen.toFixed(1)} / 对妖 ${vsYao.toFixed(1)}`,
+  );
+}
+
+// ---- 疾风剑：每次命中堆攻速
+await setup();
+const ramp = await page.evaluate(() => {
+  const w = window.__world;
+  w.rampSpeed = 0;
+  w.stats.crit = 0;
+  const def = window.__W.find((d) => d.id === "gale_sword");
+  w.swordStrike(def, w.enemies[0]);
+  return { ramp: w.rampSpeed, timer: w.rampTimer, hp: 9999 - w.enemies[0].hp };
+});
+check("疾风剑命中堆攻速", ramp.ramp >= 0.029 && ramp.timer > 0, `+${(ramp.ramp * 100).toFixed(0)}% 攻速 / 首击 ${ramp.hp.toFixed(1)}`);
+
+// ---- 太虚剑：不靠暴击的直线贯通（身后两个各 70%）
+await setup();
+const tx = await page.evaluate(() => {
+  const w = window.__world;
+  w.stats.crit = 0;
+  const def = window.__W.find((d) => d.id === "taixu_sword");
+  w.swordStrike(def, w.enemies[0]);
+  return w.enemies.map((e) => 9999 - e.hp);
+});
+check(
+  "太虚剑直线贯通（身后两个各 70%）",
+  tx[0] > 0 && Math.abs(tx[1] - tx[0] * 0.7) < 1 && Math.abs(tx[2] - tx[0] * 0.7) < 1,
+  tx.map((d) => d.toFixed(1)).join(" / "),
+);
+
 // ---- 回归：普通剑（竹叶剑）仍是单段、无贯穿
 await setup();
 await page.evaluate(() => {

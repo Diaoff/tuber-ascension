@@ -291,7 +291,7 @@ console.log(
 );
 if (bought.length) console.log(`购得：${bought.join("、")}`);
 if (sold.length) console.log(`炼化：${sold.join("、")}`);
-if (w.debts.length) console.log(`业障 ${w.debts.length} 条：${w.debts.join("、")}`);
+if (w.debts.length) console.log(`业障 ${w.debts.length} 条：${w.debts.map((d) => d.name).join("、")}`);
 if (reforges.length) console.log(`洗练 ${reforges.length} 次：${reforges.slice(0, 12).join("、")}${reforges.length > 12 ? "…" : ""}`);
 if (insightsTaken.length) console.log(`悟道：${insightsTaken.join("、")}`);
 if (bossLog.length) console.log(`劫主：${bossLog.join(" / ")}`);
