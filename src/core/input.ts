@@ -54,7 +54,12 @@ export class Input {
     this.stick.oy = e.clientY;
     this.stick.dx = 0;
     this.stick.dy = 0;
-    this.canvas.setPointerCapture(e.pointerId);
+    // 合成事件（测试脚本）与个别浏览器会拒绝 capture，不让它打断摇杆
+    try {
+      this.canvas.setPointerCapture(e.pointerId);
+    } catch {
+      /* 忽略 */
+    }
     Object.assign(this.stickVisual, this.stick);
   };
 

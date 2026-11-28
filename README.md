@@ -43,6 +43,7 @@ npm run dev
 | 结算复盘 | 完成（本局战绩 + 四劫主斩获 + 法宝阵容 + 悟道选择 + 道行） |
 | 视口自适应 | 完成（横屏填满、超宽变视野、手机竖屏提示并暂停） |
 | HUD 屏幕空间化 | 完成（HUD 不跟世界缩，手机横屏按 1:1 屏幕像素排紧凑版） |
+| 手机触屏摇杆 | 完成（按住拖动走路、松手即停、鼠标不误触） |
 | 阵法（阵眼炮台 / 全屏星斗） | 完成（五件：阵盘、八卦阵、九宫阵、蚩尤旗、周天星斗阵；诸葛可叠到六眼） |
 | 还愿（消业障） | 完成（90 + 60×已还次数） |
 | 劫数（难度分级） | 完成（六档 0 凡劫…5 无间劫，加压全在敌人侧，道行按档放大） |
@@ -651,6 +652,24 @@ npm run dev
 
 `drawBossBar` 的血条内文字、`drawHealth` 的数值、`drawWaveInfo` 的三行都按 `small` 分支给了独立字号——一张图里同时出现 10 / 11 / 12 / 20 / 26px 五种字号，不是统一缩一半。
 
+### 手机真的能玩：触摸摇杆
+
+界面能读只是前半步，能不能走才是关键。摇杆本身早就在（`src/core/input.ts`），但一直是「写了没验」：真机上手指按下、拖动、抬起，三条链路任何一环断了都只有玩家知道。
+
+现在 `tools/test-touch.mjs` 用合成 PointerEvent 把三条链接上：
+
+| 场景 | 期望 | 结果 |
+|---|---|---|
+| 触摸按下 + 右拖 52px | `dir ≈ (0.9, 0)`，道体 300ms 内右移 | 1200 → 1235 |
+| 抬起 | `dir = (0,0)`，道体立刻停 | 1235 → 1235 |
+| 触摸上拖 | `dir ≈ (0, -0.9)` | ✓ |
+| **鼠标**按下拖动 | 摇杆不激活，`dir = (0,0)` | ✓（桌面点界面不会把人推走） |
+| 摇杆视觉 | 按下出现、松手消失 | ✓ |
+
+一处顺手修的坑：`setPointerCapture()` 在合成事件与个别浏览器上会抛异常，原来没有 `try/catch`，一抛就把整个 `pointerdown` 处理器打断——摇杆再也起不来。现在包住了，捕获失败只是失去「手指移出画布仍跟踪」，不影响移动。
+
+![手机横屏按住拖动：摇杆底座 + 摇杆头，道体跟着往右下走](docs/m14-stick.png)
+
 第 12 劫实拍：同屏 20 只（含傀儡师的召唤法环、飞头蛮的俯冲虚线），灵石散在场上没捡——因为吸附不再免费。
 
 ### 灵石要有代价：吸附 110、寿命 14 秒
@@ -972,8 +991,10 @@ game_2/
 │   ├── shot-boss.mjs        四劫主实拍：白骨 / 蜈蚣 / 血魔 / 雷劫
 │   ├── test-result.mjs      结算记录 12 项：斩劫 / 悟道 / 清零 / 阵亡保留
 │   ├── shot-result.mjs      结算面板实拍（通关 / 阵亡两态）
-│   ├── test-view.mjs        视口 20 项：16:9 / 21:9 / 手机横屏 / 竖屏暂停
-│   ├── shot-view.mjs        视口实拍（phone / ultra / rotate）
+│   ├── test-view.mjs        视口 27 项：16:9 / 21:9 / 手机横屏 / 竖屏暂停 + HUD 缩放
+│   ├── shot-view.mjs        视口实拍（phone / ultra / rotate / stick）
+│   ├── test-touch.mjs       触屏摇杆 10 项：右拖 / 上拖 / 松手即停 / 鼠标不误触
+│   ├── shot-result.mjs      结算实拍（--win / --dead / --phone）
 │   ├── shot-title.mjs       选角分页实拍（第 1 页与第 4 页）
 │   └── shot-tier.mjs        品阶斩光对比（t1~t5 粗细与符纹）
 └── docs/
@@ -998,9 +1019,11 @@ game_2/
     ├── m10-boss-avatar.png   雷劫化身：四根雷柱预警 + 六颗追踪雷珠
     ├── m11-result-win.png    结算：八劫已渡 + 四劫主全斩
     ├── m11-result-dead.png   结算：第 15 劫崩解，血魔未斩 / 雷劫未至
-    ├── m12-view-phone.png    手机横屏 844×390：视野 1558×720
+    ├── m12-view-phone.png    手机横屏 844×390：视野 1558×720，HUD 1:1
     ├── m12-view-ultra.png    21:9 超宽：视野延伸到 1600
     ├── m12-view-rotate.png   手机竖屏：提示旋转 + 世界暂停
+    ├── m13-result-phone.png  手机上的结算（紧凑尺码）
+    ├── m14-stick.png         手机横屏按住拖动：摇杆底座 + 摇杆头
     ├── m4-qingshuang.png     青霜第 5 劫实战（4 灵窍、青霜剑）
     ├── m4-qingshuang-shop.png 青霜的坊市：货位只出剑类
     ├── m4-pierce.png         青霜剑暴击贯穿（31 / 19 / 19）
@@ -1075,13 +1098,14 @@ node tools/shot-diff.mjs    # 劫数实拍：标题界面六档难度（含已�
 node tools/shot-bossgate.mjs # 锁波实拍：第 5 劫倒计时转「斩劫主 · N」
 node tools/shot-boss.mjs    # 四劫主实拍：白骨 / 蜈蚣 / 血魔 / 雷劫各一张（摆好招式再截）
 node tools/shot-result.mjs  # 结算实拍：八劫已渡（加 --dead 出阵亡态）
-node tools/test-view.mjs    # 视口 20 项：16:9 / 1920 / 21:9 延伸 / 手机横屏 / 竖屏暂停
-node tools/shot-view.mjs phone   # 视口实拍：手机横屏（另有 ultra / rotate）
+node tools/test-view.mjs    # 视口 27 项：16:9 / 1920 / 21:9 延伸 / 手机横屏 / 竖屏暂停 + HUD 缩放
+node tools/test-touch.mjs   # 触屏摇杆 10 项：右拖 / 上拖 / 松手即停 / 鼠标不误触
+node tools/shot-view.mjs phone   # 视口实拍：手机横屏（另有 ultra / rotate / stick）
 ```
 
 这些工具都不需要人盯着屏幕，改完逻辑跑一遍就知道有没有炸。
 
-**17 个测试现在都先等 `window.__world` 挂载再动手**（`page.waitForFunction(() => !!window.__world)`，20 秒超时），不再靠固定 `waitForTimeout` 睡觉。之前 `test-sword` 串行跑时偶发 `FAIL`、单跑又过——不是逻辑错，是 Vite 冷编译还没把 `__world` 挂到 `window` 上，脚本已经进去调 `startRun` 了。加上这句之后两轮 17 套全绿（其中一轮 `bossgate` 报 2 项 `FAIL`，是当时正在改文件触发 HMR 全页重载，改完再跑 4 次稳定通过）。`test-meta` 在 node 里没有 localStorage，用的是内存副本，所以跑完不影响你自己的存档。
+**18 个测试现在都先等 `window.__world` 挂载再动手**（`page.waitForFunction(() => !!window.__world)`，20 秒超时），不再靠固定 `waitForTimeout` 睡觉。之前 `test-sword` 串行跑时偶发 `FAIL`、单跑又过——不是逻辑错，是 Vite 冷编译还没把 `__world` 挂到 `window` 上，脚本已经进去调 `startRun` 了。加上这句之后两轮 17 套全绿（其中一轮 `bossgate` 报 2 项 `FAIL`，是当时正在改文件触发 HMR 全页重载，改完再跑 4 次稳定通过）。`test-meta` 在 node 里没有 localStorage，用的是内存副本，所以跑完不影响你自己的存档。
 
 ### 截图 / 调试开关
 

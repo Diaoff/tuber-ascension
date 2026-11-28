@@ -142,9 +142,14 @@ declare global {
       portrait: boolean;
       hudK: number;
     };
+    __input: () => { x: number; y: number };
+    __stick: () => { active: boolean; ox: number; oy: number; dx: number; dy: number };
   }
 }
 window.__view = () => ({ w: VIEW_W, h: VIEW_H, scale, offX, offY, portrait, hudK });
+// 调试入口：触屏摇杆测试用它读归一化方向和摇杆视觉，不用猜
+window.__input = () => input.dir();
+window.__stick = () => ({ ...input.stickVisual });
 
 function restart(): void {
   world.reset();

@@ -1,6 +1,6 @@
 /**
- * 视口实拍：手机横屏 / 21:9 超宽 / 手机竖屏提示。
- * 用法：node tools/shot-view.mjs phone|ultra|rotate [url]
+ * 视口实拍：手机横屏 / 21:9 超宽 / 手机竖屏提示 / 手机触摸摇杆。
+ * 用法：node tools/shot-view.mjs phone|ultra|rotate|stick [url]
  */
 import { chromium } from "playwright";
 
@@ -11,10 +11,11 @@ const SIZES = {
   phone: { width: 844, height: 390 },
   ultra: { width: 2560, height: 1080 },
   rotate: { width: 390, height: 844 },
+  stick: { width: 844, height: 390 },
 };
 const size = SIZES[mode];
 if (!size) {
-  console.error("mode 只能是 phone / ultra / rotate");
+  console.error("mode 只能是 phone / ultra / rotate / stick");
   process.exit(1);
 }
 
@@ -23,7 +24,7 @@ const page = await browser.newPage({
   viewport: size,
   deviceScaleFactor: 1,
   // phone 模式要带触摸：否则 matchMedia("(pointer: coarse)") 不成立，提示还是 WASD
-  hasTouch: mode === "phone",
+  hasTouch: mode === "phone" || mode === "stick",
 });
 await page.goto(URL, { waitUntil: "load" });
 await page.waitForFunction(() => !!window.__world && !!window.__view, { timeout: 20000 });
@@ -70,8 +71,27 @@ const info = await page.evaluate(async (mode) => {
   };
 }, mode);
 
+if (mode === "stick") {
+  // 按住往右下拖：摇杆底座 + 摇杆头都该出现在屏幕上
+  const canvas = await page.$("#game");
+  const fire = (type, x, y) =>
+    canvas.dispatchEvent(type, {
+      pointerType: "touch",
+      pointerId: 9,
+      isPrimary: true,
+      button: 0,
+      buttons: 1,
+      clientX: x,
+      clientY: y,
+      bubbles: true,
+      cancelable: true,
+    });
+  await fire("pointerdown", 300, 250);
+  await fire("pointermove", 348, 286);
+}
+
 await page.waitForTimeout(mode === "rotate" ? 300 : 1500);
-const name = `docs/m12-view-${mode}.png`;
+const name = mode === "stick" ? "docs/m14-stick.png" : `docs/m12-view-${mode}.png`;
 await page.screenshot({ path: name });
 console.log(JSON.stringify(info));
 console.log(name);
