@@ -372,6 +372,27 @@ function drawLoots(ctx: CanvasRenderingContext2D, w: World, time: number): void 
 
 /** 骨刺预警：地面上收缩的红圈 */
 function drawTelegraphs(ctx: CanvasRenderingContext2D, w: World, time: number): void {
+  // 万剑符的落点：还没落下的先画一圈收束的细环 + 一道淡剑影
+  for (const r of w.rains) {
+    if (r.delay <= 0) continue;
+    const k = Math.min(1, r.delay / 0.4);
+    ctx.save();
+    ctx.globalAlpha = 0.55;
+    ctx.strokeStyle = "rgba(200,220,255,0.7)";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(r.x, r.y, r.r * (0.7 + 0.5 * k), 0, TAU);
+    ctx.stroke();
+    ctx.globalAlpha = 0.35 + 0.3 * (1 - k);
+    ctx.strokeStyle = "rgba(230,240,255,0.85)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(r.x, r.y - 120 - 40 * (1 - k));
+    ctx.lineTo(r.x, r.y - 6);
+    ctx.stroke();
+    ctx.restore();
+  }
+
   for (const e of w.enemies) {
     const t = e.boss?.tele;
     if (!t) continue;
@@ -577,6 +598,40 @@ function drawEnemy(
   if (e.boss) {
     drawBoss(ctx, e, time);
     return;
+  }
+
+  // 定身 / 眩晕：脚下淡蓝环 + 头顶一点冷光，和减速的视觉分开
+  if (e.stunT && e.stunT > 0) {
+    ctx.save();
+    ctx.globalAlpha = 0.55 + 0.2 * Math.sin(time * 16);
+    // 脚下地环
+    ctx.strokeStyle = "rgba(150,190,255,0.85)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(e.x, e.y + e.r * 0.7, e.r * 1.15, e.r * 0.5, 0, 0, TAU);
+    ctx.stroke();
+    // 头顶钟形罩：一记开口朝下的弧 + 竖符，和「减速」区分开
+    ctx.globalAlpha = 0.35 + 0.15 * Math.sin(time * 16);
+    ctx.strokeStyle = "rgba(160,200,255,0.9)";
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(e.x, e.y + e.r * 0.4, e.r * 1.3, Math.PI * 1.06, Math.PI * 1.94);
+    ctx.stroke();
+    ctx.globalAlpha = 0.75;
+    ctx.fillStyle = "rgba(190,215,255,0.95)";
+    ctx.fillRect(e.x - 1, e.y - e.r - 12, 2, 7);
+    // 持续真伤：头顶三粒紫点
+    if (e.dotDps) {
+      ctx.fillStyle = "rgba(200,150,255,0.9)";
+      for (let k = 0; k < 3; k++) {
+        const ph = (time * 2 + k / 3) % 1;
+        ctx.globalAlpha = 0.85 - ph * 0.6;
+        ctx.beginPath();
+        ctx.arc(e.x - 5 + k * 5, e.y - e.r - 14 - ph * 10, 1.8, 0, TAU);
+        ctx.fill();
+      }
+    }
+    ctx.restore();
   }
 
   // 预警先画在世界坐标：俯冲方向线、自爆杀伤圈
@@ -846,6 +901,65 @@ function drawSlashes(ctx: CanvasRenderingContext2D, w: World): void {
     const tierScale = 1 + (tier - 1) * 0.16;
     const runes = tier - 2;
 
+    // 光束（落日弓）：不画弯，四层叠加出「中间白、边缘淡」的观感
+    if (s.beamWidth) {
+      const bw = s.beamWidth * 0.52 * (0.94 + 0.06 * k);
+      const ang = Math.atan2(s.y2 - s.y1, s.x2 - s.x1);
+      ctx.save();
+      ctx.lineCap = "butt";
+      ctx.globalCompositeOperation = "lighter";
+      ctx.strokeStyle = stroke;
+      ctx.filter = "blur(3px)";
+
+      for (const [w, a] of [
+        [1.0, 0.2],
+        [0.5, 0.3],
+      ] as const) {
+        ctx.globalAlpha = a * k;
+        ctx.lineWidth = bw * w;
+        ctx.beginPath();
+        ctx.moveTo(s.x1, s.y1);
+        ctx.lineTo(s.x2, s.y2);
+        ctx.stroke();
+      }
+
+      ctx.filter = "none";
+      ctx.globalAlpha = 0.55 * k;
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = bw * 0.26;
+      ctx.beginPath();
+      ctx.moveTo(s.x1, s.y1);
+      ctx.lineTo(s.x2, s.y2);
+      ctx.stroke();
+
+      ctx.globalAlpha = 0.6 * k;
+      ctx.strokeStyle = "#fffdf2";
+      ctx.lineWidth = Math.max(1.5, bw * 0.06);
+      ctx.beginPath();
+      ctx.moveTo(s.x1, s.y1);
+      ctx.lineTo(s.x2, s.y2);
+      ctx.stroke();
+
+      // 起点光团 + 末端爆点（不遮怪，只描边）
+      for (const [x, y, r, a] of [
+        [s.x1, s.y1, bw * 0.22, 0.55],
+        [s.x2, s.y2, bw * 0.26, 0.75],
+      ] as const) {
+        ctx.globalAlpha = a * k;
+        ctx.fillStyle = "#fffdf2";
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, TAU);
+        ctx.fill();
+        ctx.globalAlpha = 0.35 * k;
+        ctx.strokeStyle = stroke;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(x, y, r * 1.7, 0, TAU);
+        ctx.stroke();
+      }
+      ctx.restore();
+      continue;
+    }
     // 扇形扫击（狐尾鞭 / 石锁）：以玩家为心铺一段扇环 + 淡扇形底
     if (s.arc) {
       const ang = Math.atan2(s.y2 - s.y1, s.x2 - s.x1);

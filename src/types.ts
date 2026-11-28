@@ -69,6 +69,13 @@ export interface EnemyEntity {
   dirY: number;
   /** 分裂体代数，1 表示已是小体、不再分 */
   gen?: number;
+  /** 定身/眩晕剩余秒数，>0 时不移动不出手 */
+  stunT?: number;
+  /** 持续真伤：每秒伤害与剩余秒数 */
+  dotDps?: number;
+  dotT?: number;
+  /** DOT 跳伤计时，避免每帧都蹦数字 */
+  dotTick?: number;
 }
 
 export interface Loot {
@@ -97,6 +104,8 @@ export interface Slash {
   color?: string;
   /** 线宽系数：重剑粗、快剑细 */
   weight?: number;
+  /** 光束宽度（有值时画成直线光束，而不是弯曲斩光；落日弓专用） */
+  beamWidth?: number;
   /** 扇形扫击弧度（有值时按以 x1,y1 为圆心、x2,y2 定半径的弧绘制） */
   arc?: number;
   /** 品阶 1~5：越高斩光越粗、末端多一枚符纹 */
@@ -184,6 +193,14 @@ export interface Projectile {
   color: string;
   /** 星斗弹幕用：画成发光星点而不是箭矢 */
   star?: boolean;
+  /** 雷珠：命中后跳向附近敌人 */
+  chain?: { targets: number; falloff: number };
+  /** 梵钟：命中的敌人定身（秒） */
+  stun?: number;
+  /** 镇魂符：落地后范围内定身 + 持续真伤 */
+  root?: { duration: number; dotDps: number };
+  /** 追魂弩：飞行途中持续朝这个目标转向 */
+  home?: EnemyEntity;
   /** 环形音波用 */
   radius: number;
   growth: number;
@@ -218,6 +235,18 @@ export interface Minion {
   life: number;
   wobble: number;
   flash: number;
+}
+
+/** 万剑符：落点等待落剑 */
+export interface RainDrop {
+  x: number;
+  y: number;
+  delay: number;
+  r: number;
+  damage: number;
+  element: string;
+  tier: number;
+  crit: boolean;
 }
 
 /** 阵眼：落地后固定不动，按间隔朝射程内最近的敌人开火（阵盘 / 九宫阵） */

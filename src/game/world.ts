@@ -33,6 +33,7 @@ import type {
   Phase,
   Player,
   Projectile,
+  RainDrop,
   ShopGood,
   PendingHit,
   ShopState,
@@ -189,6 +190,8 @@ export class World {
   turrets: Turret[] = [];
   /** 周天星斗阵的进行中弹幕 */
   barrages: StarBarrage[] = [];
+  /** 万剑符待落下的剑 */
+  rains: RainDrop[] = [];
 
   shop: ShopState = createShop();
   shopTip = "";
@@ -250,6 +253,7 @@ export class World {
     this.arrays = [];
     this.turrets = [];
     this.barrages = [];
+    this.rains = [];
     this.weapons = [];
     this.spawned = 0;
     this.spawnTimer = 0;
@@ -463,6 +467,7 @@ export class World {
     this.minions = [];
     this.turrets = [];
     this.barrages = [];
+    this.rains = [];
     this.bossShots = [];
     this.bossTimer = cfg.boss ? BOSS_INTRO_DELAY : 0;
     this.bossSpawned = false;
@@ -826,6 +831,7 @@ export class World {
     for (const inst of this.weapons) this.updateWeapon(inst, dt);
     this.updateTurrets(dt);
     this.updateBarrages(dt);
+    this.updateRains(dt);
     for (const e of this.enemies) this.updateEnemy(e, dt);
     this.updateProjectiles(dt);
     this.updateBossShots(dt);
@@ -967,6 +973,15 @@ export class World {
       return;
     }
 
+    // 落日弓：蓄力一息，射出一道贯穿长廊
+    if (def.special?.type === "chargeShot") {
+      inst.cd =
+        Math.max(Number(def.special.chargeTime ?? 1.2), def.cooldown) /
+        (1 + (this.stats.attackSpeed ?? 0) / 100);
+      this.fireBeam(def, target, range);
+      return;
+    }
+
     switch (def.class) {
       case "sword":
         this.swordStrike(def, target);
@@ -975,13 +990,20 @@ export class World {
         this.meleeStrike(def, target, true);
         break;
       case "talisman":
-        this.castShell(def, target);
+        if (def.special?.type === "chain") this.shootBullet(def, target);
+        else if (def.special?.type === "rain") this.castRain(def, target);
+        else this.castShell(def, target);
         break;
       case "ranged":
         this.shootBullet(def, target);
         break;
       case "sound":
         this.ringWave(def, target);
+        break;
+      case "special":
+        if (def.special?.type === "reflect") this.reflectShot(def, target);
+        else if (def.special?.type === "suction") this.suckEnemies(def, target);
+        else this.shootBullet(def, target);
         break;
       case "array":
         if (def.special?.type === "turret") this.placeTurret(def, target);
@@ -1315,7 +1337,14 @@ export class World {
       life: 2,
       maxLife: 2,
       hit: new Set<EnemyEntity>(),
-      explodeRadius: def.special?.radius ?? 60,
+      explodeRadius: def.special?.type === "root" ? 96 : (def.special?.radius ?? 60),
+      root:
+        def.special?.type === "root"
+          ? {
+              duration: Number(def.special.duration ?? 1.5),
+              dotDps: Number(def.special.dotDps ?? 6),
+            }
+          : undefined,
       element: def.element,
       color: "#ff8a4b",
       radius: 0,
@@ -1334,6 +1363,14 @@ export class World {
     const l = Math.hypot(dx, dy) || 1;
     const speed = 720;
     const count = def.special?.count ?? 1;
+    const chain =
+      def.special?.type === "chain"
+        ? {
+            targets: Number(def.special.targets ?? 2),
+            falloff: Number(def.special.falloff ?? 0.7),
+          }
+        : undefined;
+    const home = def.special?.type === "homing" ? target : undefined;
 
     this.projectiles.push({
       kind: "bullet",
@@ -1351,6 +1388,8 @@ export class World {
       explodeRadius: 0,
       element: def.element,
       color: elementColor(def.element, "#dff3ff"),
+      chain,
+      home,
       radius: 0,
       growth: 0,
       tx: target.x,
@@ -1378,6 +1417,7 @@ export class World {
       maxLife: 0.34,
       hit: new Set<EnemyEntity>(),
       explodeRadius: 0,
+      stun: def.special?.type === "stun" ? Number(def.special.duration ?? 0.8) : undefined,
       element: def.element,
       color: "rgba(168,230,207,0.85)",
       radius: 18,
@@ -1386,6 +1426,286 @@ export class World {
       ty: 0,
       speed: 0,
     });
+  }
+
+  /** 照妖镜：把射程内最近的一发敌方弹原路打回去，伤害 × returnRatio */
+  private reflectShot(def: WeaponDef, target: EnemyEntity): void {
+    const ratio = Number(def.special?.returnRatio ?? 1.5);
+    const radius = def.range * (1 + (this.stats.rangePct ?? 0) / 100);
+    let idx = -1;
+    let bestD = radius;
+    for (let i = 0; i < this.bossShots.length; i++) {
+      const s = this.bossShots[i];
+      const d = dist(this.player.x, this.player.y, s.x, s.y);
+      if (d < bestD) {
+        bestD = d;
+        idx = i;
+      }
+    }
+    if (idx < 0) {
+      // 附近没弹可弹，就打一发普通弹，不至于干站着
+      this.shootBullet(def, target);
+      return;
+    }
+
+    const s = this.bossShots[idx];
+    this.bossShots.splice(idx, 1);
+    const ang = Math.atan2(target.y - s.y, target.x - s.x);
+    const speed = 640;
+    const crit = this.rollCrit(def);
+
+    this.projectiles.push({
+      kind: "bullet",
+      x: s.x,
+      y: s.y,
+      vx: Math.cos(ang) * speed,
+      vy: Math.sin(ang) * speed,
+      r: 5,
+      damage: s.damage * ratio,
+      crit,
+      pierce: 0,
+      life: 1.2,
+      maxLife: 1.2,
+      hit: new Set<EnemyEntity>(),
+      explodeRadius: 0,
+      element: def.element,
+      color: "#e6f0ff",
+      home: target,
+      radius: 0,
+      growth: 0,
+      tx: target.x,
+      ty: target.y,
+      speed,
+    });
+    this.bursts.push({
+      x: s.x,
+      y: s.y,
+      r: 26,
+      life: 0.22,
+      maxLife: 0.22,
+      color: "rgba(230,240,255,0.6)",
+    });
+    this.shake = Math.max(this.shake, 3);
+  }
+
+  /** 吸妖葫芦：把半径内的妖物往身上拽，顺手抓一把；在场时灵石面值加成 */
+  private suckEnemies(def: WeaponDef, target: EnemyEntity): void {
+    const sp = def.special;
+    const radius = Number(sp?.radius ?? 90);
+    const pull = Number(sp?.pullForce ?? 0.6);
+    const crit = this.rollCrit(def);
+    const dmg = this.rollDamage(def, target, crit);
+    const px = this.player.x;
+    const py = this.player.y;
+    let pulled = 0;
+
+    for (const e of this.enemies) {
+      if (e.hp <= 0) continue;
+      const d = dist(e.x, e.y, px, py);
+      if (d > radius + e.r) continue;
+      const nx = (px - e.x) / (d || 1);
+      const ny = (py - e.y) / (d || 1);
+      e.x += nx * pull * 36;
+      e.y += ny * pull * 36;
+      this.applyHit(e, dmg, crit, def.element);
+      pulled += 1;
+    }
+
+    if (pulled > 0) {
+      this.bursts.push({
+        x: px,
+        y: py,
+        r: radius,
+        life: 0.24,
+        maxLife: 0.24,
+        color: "rgba(150,120,220,0.35)",
+      });
+    }
+  }
+
+  /** 吸妖葫芦在场时灵石面值加成（每件累加） */
+  private get suctionBonus(): number {
+    let b = 0;
+    for (const w of this.weapons) {
+      if (w.def.special?.type === "suction") b += Number(w.def.special.harvestBonus ?? 0.15);
+    }
+    return b;
+  }
+
+  /** 落日弓：一道宽度 width 的直线光束，走廊内全员吃伤害并被打退 */
+  private fireBeam(def: WeaponDef, target: EnemyEntity, range: number): void {
+    const sp = def.special;
+    const crit = this.rollCrit(def);
+    const dmg = this.rollDamage(def, target, crit);
+    const width = Number(sp?.width ?? 90);
+    const kb = Number(sp?.knockback ?? 1.5);
+    const px = this.player.x;
+    const py = this.player.y;
+    const ang = Math.atan2(target.y - py, target.x - px);
+    const ux = Math.cos(ang);
+    const uy = Math.sin(ang);
+    let reach = 0;
+
+    for (const e of this.enemies) {
+      if (e.hp <= 0) continue;
+      const ex = e.x - px;
+      const ey = e.y - py;
+      const along = ex * ux + ey * uy;
+      if (along < 0 || along > range) continue;
+      const perp = Math.abs(ex * uy - ey * ux);
+      if (perp > width / 2 + e.r) continue;
+      this.applyHit(e, dmg, crit, def.element);
+      e.kx += ux * kb * 160;
+      e.ky += uy * kb * 160;
+      reach = Math.max(reach, along + e.r);
+    }
+
+    this.slashes.push({
+      x1: px,
+      y1: py,
+      x2: px + ux * Math.max(reach, 60),
+      y2: py + uy * Math.max(reach, 60),
+      life: 0.2,
+      maxLife: 0.2,
+      crit,
+      color: elementColor(def.element, "#ffe08a"),
+      weight: 2.6,
+      tier: def.tier,
+      beamWidth: width,
+    });
+    this.bursts.push({
+      x: px + ux * Math.max(reach, 60),
+      y: py + uy * Math.max(reach, 60),
+      r: 26,
+      life: 0.22,
+      maxLife: 0.22,
+      color: "rgba(255,232,170,0.55)",
+    });
+    this.hitStop = Math.max(this.hitStop, 0.05);
+    this.shake = Math.max(this.shake, 8);
+  }
+
+  /** 雷珠：命中后跳向附近敌人，每跳一次伤害打折 */
+  private chainFrom(p: Projectile, from: EnemyEntity): void {
+    const sp = p.chain;
+    if (!sp) return;
+    let cur = from;
+    let dmg = p.damage * sp.falloff;
+    const visited = new Set<EnemyEntity>([from]);
+    for (let i = 0; i < sp.targets; i++) {
+      let next: EnemyEntity | null = null;
+      let bestD = 240 * 240;
+      for (const e of this.enemies) {
+        if (e.hp <= 0 || visited.has(e)) continue;
+        const d = dist(e.x, e.y, cur.x, cur.y);
+        if (d < bestD) {
+          bestD = d;
+          next = e;
+        }
+      }
+      if (!next) break;
+      visited.add(next);
+      this.applyHit(next, dmg, p.crit, p.element);
+      this.slashes.push({
+        x1: cur.x,
+        y1: cur.y,
+        x2: next.x,
+        y2: next.y,
+        life: 0.12,
+        maxLife: 0.12,
+        crit: false,
+        color: elementColor(p.element, "#ffe08a"),
+        weight: 1.1,
+        tier: 2,
+      });
+      cur = next;
+      dmg *= sp.falloff;
+    }
+  }
+
+  /** 镇魂符：范围内定身 + 持续真伤 */
+  private rootArea(
+    x: number,
+    y: number,
+    radius: number,
+    root: { duration: number; dotDps: number },
+  ): void {
+    for (const e of this.enemies) {
+      if (e.hp <= 0) continue;
+      if (dist(e.x, e.y, x, y) < radius + e.r) {
+        e.stunT = Math.max(e.stunT ?? 0, root.duration);
+        e.dotDps = Math.max(e.dotDps ?? 0, root.dotDps);
+        e.dotT = Math.max(e.dotT ?? 0, root.duration);
+        // 首个跳伤在一个节拍之后，别在落符那一帧就蹦
+        if ((e.dotTick ?? 0) <= 0) e.dotTick = 0.3;
+      }
+    }
+    this.bursts.push({
+      x,
+      y,
+      r: radius,
+      life: 0.3,
+      maxLife: 0.3,
+      color: "rgba(150,190,255,0.45)",
+    });
+  }
+
+  /** 万剑符：目标头顶铺一片落点，按 interval 一把把落下 */
+  private castRain(def: WeaponDef, target: EnemyEntity): void {
+    const sp = def.special ?? {};
+    const count = Number(sp.count ?? 6);
+    const radius = Number(sp.radius ?? 160);
+    const interval = Number(sp.interval ?? 0.12);
+    const crit = this.rollCrit(def);
+    const dmg = this.rollDamage(def, target, crit);
+
+    for (let i = 0; i < count; i++) {
+      const a = rand(0, Math.PI * 2);
+      const rr = Math.sqrt(Math.random()) * radius;
+      this.rains.push({
+        x: clamp(target.x + Math.cos(a) * rr, 10, WORLD_W - 10),
+        y: clamp(target.y + Math.sin(a) * rr, 10, WORLD_H - 10),
+        delay: i * interval,
+        r: 42,
+        damage: dmg,
+        element: def.element,
+        tier: def.tier,
+        crit,
+      });
+    }
+    this.shake = Math.max(this.shake, 2);
+  }
+
+  private updateRains(dt: number): void {
+    for (const r of this.rains) {
+      r.delay -= dt;
+      if (r.delay > 0) continue;
+      for (const e of this.enemies) {
+        if (e.hp <= 0) continue;
+        if (dist(e.x, e.y, r.x, r.y) < r.r + e.r) this.applyHit(e, r.damage, r.crit, r.element);
+      }
+      this.slashes.push({
+        x1: r.x,
+        y1: r.y - 150,
+        x2: r.x,
+        y2: r.y,
+        life: 0.14,
+        maxLife: 0.14,
+        crit: r.crit,
+        color: elementColor(r.element, "#f2f3ff"),
+        weight: 1.6,
+        tier: r.tier,
+      });
+      this.bursts.push({
+        x: r.x,
+        y: r.y,
+        r: r.r * 0.7,
+        life: 0.2,
+        maxLife: 0.2,
+        color: "rgba(220,230,255,0.4)",
+      });
+    }
+    this.rains = this.rains.filter((r) => r.delay > 0);
   }
 
   // ---------------------------------------------------------------- 阵法
@@ -1653,10 +1973,24 @@ export class World {
           if (e.hp <= 0 || p.hit.has(e)) continue;
           if (dist(p.x, p.y, e.x, e.y) < p.radius + e.r) {
             this.applyHit(e, p.damage, p.crit, p.element);
+            if (p.stun) e.stunT = Math.max(e.stunT ?? 0, p.stun);
             p.hit.add(e);
           }
         }
         continue;
+      }
+
+      // 追魂弩：飞行中持续朝目标转向，转不过来就擦边过去
+      if (p.home && p.home.hp > 0) {
+        const want = Math.atan2(p.home.y - p.y, p.home.x - p.x);
+        const cur = Math.atan2(p.vy, p.vx);
+        let diff = want - cur;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        const maxTurn = 7 * dt;
+        const na = cur + clamp(diff, -maxTurn, maxTurn);
+        p.vx = Math.cos(na) * p.speed;
+        p.vy = Math.sin(na) * p.speed;
       }
 
       p.x += p.vx * dt;
@@ -1669,6 +2003,7 @@ export class World {
 
       if (p.kind === "shell" && dist(p.x, p.y, p.tx, p.ty) < 16) {
         this.explodeAt(p.x, p.y, p.explodeRadius, p.damage, p.crit, p.hit, p.element);
+        if (p.root) this.rootArea(p.x, p.y, p.explodeRadius, p.root);
         p.life = 0;
         continue;
       }
@@ -1679,8 +2014,10 @@ export class World {
           this.applyHit(e, p.damage, p.crit, p.element);
           p.hit.add(e);
 
+          if (p.chain) this.chainFrom(p, e);
           if (p.explodeRadius > 0) {
             this.explodeAt(p.x, p.y, p.explodeRadius, p.damage, p.crit, p.hit, p.element);
+            if (p.root) this.rootArea(p.x, p.y, p.explodeRadius, p.root);
             p.life = 0;
             break;
           }
@@ -1863,7 +2200,7 @@ export class World {
     }
 
     // 灵石面值随劫数走：20 波长局里后期一件玄品要 90+，面值还停在 1 就永远买不起
-    const gem = 1 + Math.floor((this.wave - 1) / 4);
+    const gem = Math.max(1, Math.round((1 + Math.floor((this.wave - 1) / 4)) * (1 + this.suctionBonus)));
     const drops = e.boss ? 10 : e.def.radius >= 22 ? 2 : 1;
     for (let i = 0; i < drops; i++) {
       this.loots.push({
@@ -2118,6 +2455,29 @@ export class World {
 
   private updateEnemy(e: EnemyEntity, dt: number): void {
     if (e.hp <= 0) return;
+
+    // 持续真伤：每 0.3 秒跳一次，避免每帧都蹦伤害数字
+    if (e.dotT && e.dotT > 0) {
+      e.dotT -= dt;
+      e.dotTick = (e.dotTick ?? 0) - dt;
+      if (e.dotTick <= 0) {
+        e.dotTick = 0.3;
+        this.applyHit(e, (e.dotDps ?? 0) * 0.3, false, "");
+        if (e.hp <= 0) return;
+      }
+      if (e.dotT <= 0) {
+        e.dotDps = 0;
+      }
+    }
+
+    // 定身 / 眩晕：不动、不出手，但照样吃伤害
+    if (e.stunT && e.stunT > 0) {
+      e.stunT -= dt;
+      e.flash = Math.max(0, e.flash - dt);
+      e.wobble += dt * 2;
+      return;
+    }
+
     if (e.boss) {
       this.updateBoss(e, dt);
       return;
