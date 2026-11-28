@@ -197,4 +197,6 @@ export interface ShopState {
   slots: (ShopGood | null)[];
   locked: boolean[];
   rerollCost: number;
+  /** 已装法宝区当前选中的那一件（-1 为无）；点两次同一边才炼化 */
+  sellSelect: number;
 }

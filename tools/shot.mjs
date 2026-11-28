@@ -127,6 +127,25 @@ if (process.env.INSIGHT === "1") {
   await page.waitForTimeout(200);
 }
 
+// SELLSEL=1：把已装法宝的第一件置为选中态（炼化二次确认的样子）
+if (process.env.SELLSEL === "1") {
+  await page.waitForTimeout(Math.max(0, wait - 2700 - 300));
+  const info = await page.evaluate(() => {
+    const w = window.__world;
+    if (w.phase !== "shop" || !w.weapons.length) return "not-in-shop";
+    w.shop.sellSelect = 0;
+    return w.weapons[0].def.name;
+  });
+  console.log("SELLSEL ->", info);
+  await page.mouse.move(200, 480);
+  await page.waitForTimeout(150);
+  await page.screenshot({ path: out });
+  await browser.close();
+  console.log(errors.length ? errors.join("\n") : "NO_ERRORS");
+  console.log("saved", out);
+  process.exit(0);
+}
+
 // CASTPIERCE=1：把三个敌人摆成一条线，强制暴击，抓青霜剑的贯穿刀光
 if (process.env.CASTPIERCE === "1") {
   await page.waitForTimeout(Math.max(0, wait - 2700 - 700));

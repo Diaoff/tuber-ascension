@@ -364,6 +364,7 @@ export class World {
       classes: this.allowedClasses,
       wave: this.wave,
     });
+    this.shop.sellSelect = -1;
     this.shop.rerollCost = BALANCE.economy.rerollBase;
     return true;
   }
@@ -401,6 +402,7 @@ export class World {
     this.shop.slots[index] = null;
     this.shop.locked[index] = false;
 
+    this.shop.sellSelect = -1;
     const merged = good.kind === "weapon" ? this.tryMergeAll() : [];
     if (merged.length) {
       this.setTip(`合璧！${good.name} → ${merged[merged.length - 1]}`);
@@ -423,6 +425,7 @@ export class World {
       classes: this.allowedClasses,
       wave: this.wave,
     });
+    this.shop.sellSelect = -1;
     return true;
   }
 
@@ -435,6 +438,38 @@ export class World {
       return;
     }
     this.shop.locked[index] = !this.shop.locked[index];
+  }
+
+  // ---------------------------------------------------------------- 炼化（卖法宝）
+
+  /** 回收价：法宝当前价 × 回收比例。合璧后的 price 已按品阶放大，所以高阶法宝卖得回本 */
+  sellPrice(inst: WeaponInstance): number {
+    return Math.max(1, Math.round(inst.def.price * BALANCE.economy.sellRatio));
+  }
+
+  /** 点已装法宝：第一次选中，再点同一件才真卖，避免误触卖掉合璧的高阶法宝 */
+  selectSell(index: number): void {
+    if (this.phase !== "shop") return;
+    const inst = this.weapons[index];
+    if (!inst) return;
+    if (this.shop.sellSelect === index) {
+      this.sellWeapon(index);
+      return;
+    }
+    this.shop.sellSelect = index;
+    this.setTip(`${inst.def.name} · 再点一次炼化，得 ${this.sellPrice(inst)} 灵石`);
+  }
+
+  sellWeapon(index: number): boolean {
+    if (this.phase !== "shop") return false;
+    const inst = this.weapons[index];
+    if (!inst) return false;
+    const price = this.sellPrice(inst);
+    this.weapons.splice(index, 1);
+    this.material += price;
+    this.shop.sellSelect = -1;
+    this.setTip(`炼化 ${inst.def.name}，得 ${price} 灵石`);
+    return true;
   }
 
   private setTip(text: string): void {

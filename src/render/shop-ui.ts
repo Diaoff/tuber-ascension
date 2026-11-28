@@ -75,6 +75,16 @@ const MAX_TOTAL_W = 1110;
 const GAP = 18;
 
 export const REROLL_BTN = { x: 372, y: 588, w: 208, h: 58 };
+/** 已装法宝（炼化区）：卡片区与按钮区之间的空档 */
+const SELL_Y = 470;
+const SELL_H = 60;
+const SELL_W = 152;
+const SELL_GAP = 12;
+const SELL_X0 = 132;
+
+export function sellRect(index: number): { x: number; y: number; w: number; h: number } {
+  return { x: SELL_X0 + index * (SELL_W + SELL_GAP), y: SELL_Y, w: SELL_W, h: SELL_H };
+}
 export const CONTINUE_BTN = { x: 700, y: 588, w: 208, h: 58 };
 
 function cardWidths(n: number): { w: number; startX: number } {
@@ -94,6 +104,7 @@ export function cardRect(
 
 export type ShopHit =
   | { type: "buy"; index: number }
+  | { type: "sell"; index: number }
   | { type: "lock"; index: number }
   | { type: "reroll" }
   | { type: "continue" };
@@ -107,6 +118,10 @@ export function hitTest(w: World, x: number, y: number): ShopHit | null {
 
   if (inside(REROLL_BTN, x, y)) return { type: "reroll" };
   if (inside(CONTINUE_BTN, x, y)) return { type: "continue" };
+
+  for (let i = 0; i < w.weapons.length; i++) {
+    if (inside(sellRect(i), x, y)) return { type: "sell", index: i };
+  }
 
   const n = w.shop.slots.length;
   for (let i = 0; i < n; i++) {
@@ -203,6 +218,7 @@ export function drawShop(
     drawCard(ctx, w, i, n, time, pointer);
   }
 
+  drawSellRow(ctx, w, pointer);
   drawButtons(ctx, w, pointer);
   drawFooter(ctx, w, time);
 }
@@ -380,6 +396,86 @@ function drawCard(
   // 购买后短暂高亮的提示留给 footer
   ctx.restore();
   void time;
+}
+
+function drawSellRow(
+  ctx: CanvasRenderingContext2D,
+  w: World,
+  pointer: { x: number; y: number } | null,
+): void {
+  const hover = (r: { x: number; y: number; w: number; h: number }) =>
+    pointer !== null &&
+    pointer.x >= r.x &&
+    pointer.x <= r.x + r.w &&
+    pointer.y >= r.y &&
+    pointer.y <= r.y + r.h;
+
+  ctx.save();
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+  ctx.font = `500 13px ${FONT}`;
+  ctx.fillStyle = "rgba(232,226,214,0.45)";
+  ctx.fillText("已装法宝", 44, SELL_Y + SELL_H / 2);
+
+  if (!w.weapons.length) {
+    ctx.font = `400 12px ${FONT}`;
+    ctx.fillStyle = "rgba(232,226,214,0.25)";
+    ctx.fillText("空手", 132, SELL_Y + SELL_H / 2);
+    ctx.restore();
+    return;
+  }
+
+  w.weapons.forEach((inst, i) => {
+    const r = sellRect(i);
+    const selected = w.shop.sellSelect === i;
+    const hov = hover(r);
+    const color = TIER_COLOR[inst.tier] ?? "#cfc8b6";
+
+    ctx.save();
+    ctx.fillStyle = selected
+      ? "rgba(140,110,50,0.45)"
+      : hov
+        ? "rgba(232,226,214,0.10)"
+        : "rgba(232,226,214,0.04)";
+    roundRect(ctx, r.x, r.y, r.w, r.h, 8);
+    ctx.fill();
+    ctx.lineWidth = selected ? 2 : 1;
+    ctx.strokeStyle = selected
+      ? "rgba(226,192,105,0.95)"
+      : hov
+        ? "rgba(232,226,214,0.32)"
+        : "rgba(232,226,214,0.10)";
+    ctx.stroke();
+
+    // 品阶菱形
+    ctx.save();
+    ctx.translate(r.x + 17, r.y + 28);
+    ctx.rotate(Math.PI / 4);
+    ctx.fillStyle = color;
+    ctx.fillRect(-5, -5, 10, 10);
+    ctx.restore();
+
+    // 名称（过长就截）
+    ctx.textAlign = "left";
+    ctx.textBaseline = "alphabetic";
+    ctx.font = `600 16px ${FONT}`;
+    ctx.fillStyle = selected ? "#f3e8cf" : "rgba(240,235,224,0.9)";
+    let name = inst.def.name;
+    while (ctx.measureText(name).width > r.w - 34 && name.length > 2) name = name.slice(0, -1);
+    ctx.fillText(name, r.x + 30, r.y + 26);
+
+    // 回收价 / 选中后改为二次确认
+    ctx.font = `500 12px ${FONT}`;
+    if (selected) {
+      ctx.fillStyle = "rgba(226,192,105,0.95)";
+      ctx.fillText(`再点一次 · 得 ${w.sellPrice(inst)}`, r.x + 30, r.y + 47);
+    } else {
+      ctx.fillStyle = "rgba(89,194,168,0.85)";
+      ctx.fillText(`炼化 +${w.sellPrice(inst)}`, r.x + 30, r.y + 47);
+    }
+    ctx.restore();
+  });
+  ctx.restore();
 }
 
 function drawButtons(

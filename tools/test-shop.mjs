@@ -42,6 +42,7 @@ const snap = () => page.evaluate(() => {
     slots: w.shop.slots.map((g) => (g ? `${g.name}:${g.price}` : null)),
     locked: [...w.shop.locked],
     reroll: w.shop.rerollCost,
+    tip: w.shopTip,
     weapons: w.weapons.map((x) => x.def.name),
     slotsUsed: w.usedSlots,
   };
@@ -101,6 +102,44 @@ s = await snap();
 console.log("换货后", JSON.stringify({ reroll: s.reroll, mat: s.mat, keep: s.slots[lock.i], locked: s.locked }));
 if (s.slots[lock.i] !== lockedName) throw new Error("压货未生效（换货后被换掉）");
 if (s.reroll <= 2) throw new Error("换货价格未递增");
+
+// 炼化：第一次点只选中，第二次点同一件才卖
+const sellInfo = await page.evaluate(async () => {
+  const { sellRect } = await import("/src/render/shop-ui.ts");
+  const w = window.__world;
+  const inst = w.weapons[0];
+  const r = sellRect(0);
+  return {
+    x: r.x + r.w / 2,
+    y: r.y + r.h / 2,
+    name: inst.def.name,
+    price: w.sellPrice(inst),
+    slots: inst.def.slots,
+  };
+});
+const beforeMat = s.mat;
+const beforeSlots = s.slotsUsed;
+const sellPt = toScreen(sellInfo.x, sellInfo.y);
+await page.mouse.click(sellPt.x, sellPt.y);
+await page.waitForTimeout(220);
+const sSel = await snap();
+const selIdx = await page.evaluate(() => window.__world.shop.sellSelect);
+if (selIdx !== 0) throw new Error("第一次点击应只进入选中态");
+if (sSel.mat !== beforeMat) throw new Error("选中态不应改变灵石");
+console.log("选中炼化", JSON.stringify({ sel: selIdx, mat: sSel.mat, tip: sSel.tip }));
+
+await page.mouse.click(sellPt.x, sellPt.y);
+await page.waitForTimeout(220);
+const sSold = await snap();
+console.log(
+  "炼化后",
+  JSON.stringify({ mat: sSold.mat, weapons: sSold.weapons, used: sSold.slotsUsed, tip: sSold.tip }),
+);
+if (sSold.mat !== beforeMat + sellInfo.price) {
+  throw new Error(`炼化回款不对：期望 +${sellInfo.price}，实际 ${sSold.mat - beforeMat}`);
+}
+if (sSold.weapons.length !== sSel.weapons.length - 1) throw new Error("炼化后法宝未减少");
+if (sSold.slotsUsed !== beforeSlots - sellInfo.slots) throw new Error("炼化未释放灵窍");
 
 // 继续
 p2 = toScreen(700 + 104, 588 + 29);

@@ -91,6 +91,7 @@ export function createShop(): ShopState {
     slots: [],
     locked: [],
     rerollCost: BALANCE.economy.rerollBase,
+    sellSelect: -1,
   };
   fillShop(shop, BALANCE.shop.slotsBase);
   return shop;
