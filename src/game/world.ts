@@ -241,6 +241,8 @@ export class World {
   bonuses: Record<string, number> = {};
 
   weapons: WeaponInstance[] = [];
+  /** 手持武器挥动：与 weapons 同下标，t 从 1 衰减，aim 为本次出手方向 */
+  weaponAnim: { aim: number; t: number }[] = [];
   /** 已背的业障（黑市货换来的），还愿时按"后进先出"清掉 */
   debts: CurseDeal[] = [];
   /** 已还愿次数：每还一条，下一条更贵 */
@@ -419,6 +421,7 @@ export class World {
     this.barrages = [];
     this.rains = [];
     this.weapons = [];
+    this.weaponAnim = [];
     this.spawned = 0;
     this.spawnTimer = 0;
     this.hitStop = 0;
@@ -1486,7 +1489,8 @@ export class World {
       }
     }
 
-    for (const inst of this.weapons) this.updateWeapon(inst, dt);
+    this.weapons.forEach((inst, i) => this.updateWeapon(inst, dt, i));
+    for (const a of this.weaponAnim) if (a) a.t = Math.max(0, a.t - dt * 4.2);
     this.updateTurrets(dt);
     this.updateBarrages(dt);
     this.updateRains(dt);
@@ -1621,7 +1625,7 @@ export class World {
 
   // ---------------------------------------------------------------- 法宝
 
-  private updateWeapon(inst: WeaponInstance, dt: number): void {
+  private updateWeapon(inst: WeaponInstance, dt: number, idx = 0): void {
     inst.cd -= dt;
     if (inst.cd > 0) return;
 
@@ -1631,6 +1635,10 @@ export class World {
     if (!target) return;
 
     inst.cd = def.cooldown / (1 + (this.stats.attackSpeed ?? 0) / 100 + this.rampSpeed);
+
+    // 手持动作：记录这件法宝朝哪个方向出手，绘制层据此摆手
+    const aim = Math.atan2(target.y - this.player.y, target.x - this.player.x);
+    this.weaponAnim[idx] = { aim, t: 1 };
 
     // 诛仙剑是蓄力剑阵，出手间隔取蓄力时间与冷却的较大者
     if (def.special?.type === "burstArray") {
@@ -1674,7 +1682,7 @@ export class World {
       case "array":
         if (def.special?.type === "turret") this.placeTurret(def, target);
         else if (def.special?.type === "screenBarrage") this.castBarrage(def);
-        else this.summonMinion(def);
+        else this.summonMinion(def, idx);
         break;
       default:
         this.shootBullet(def, target);
@@ -1866,15 +1874,26 @@ export class World {
     // 剑类也吃「命中触发」类特效：疾风剑越斩越快
     this.onMeleeHit(def);
 
-    // 近战即群攻：剑势本身就是一条走廊，普通剑也会带走身后最近一只，
-    // 青霜（暴击贯通）/太虚（固定贯通）只是把走廊加长加宽。
+    // 挥砍打全体：朝目标方向铺一道扇形，扇内所有敌人一起结算，副目标 80%
+    const fanArc = sp?.arc ?? 1.05;
+    const reach = def.range * (1 + (this.stats.rangePct ?? 0) / 100);
+    let fanHits = 0;
+    for (const e of this.enemies) {
+      if (e === target || e.hp <= 0) continue;
+      if (dist(px, py, e.x, e.y) > reach + e.r) continue;
+      if (Math.abs(angleDiff(Math.atan2(e.y - py, e.x - px), baseAng)) > fanArc / 2) continue;
+      const dd = dist(px, py, e.x, e.y);
+      const cm = dd <= 60 ? 1.25 : dd <= 110 ? 1.1 : 0.85;
+      this.applyHit(e, this.rollDamage(def, e, false) * cm * 0.8, false, def.element);
+      fanHits++;
+    }
+    if (fanHits > 0) this.sweepFx(px, py, baseAng, fanArc, reach, def, crit);
+
+    // 贯通类在扇形之上再加一道走廊：太虚固定两只 70%，青霜暴击两只 60%
     if (sp?.type === "cleave") {
       this.cleaveAlong(def, target, dmg, sp.width ?? 52, sp.count ?? 2, sp.ratio ?? 0.7);
-    } else if (sp?.type === "pierceOnCrit") {
-      const n = crit ? sp.count ?? 2 : 1;
-      this.cleaveAlong(def, target, dmg, 46, n, crit ? sp.ratio ?? 0.6 : 0.5);
-    } else {
-      this.cleaveAlong(def, target, dmg, 40, 1, 0.6);
+    } else if (sp?.type === "pierceOnCrit" && crit) {
+      this.cleaveAlong(def, target, dmg, 46, sp.count ?? 2, sp.ratio ?? 0.6);
     }
   }
 
@@ -2608,15 +2627,20 @@ export class World {
     }
   }
 
-  private summonMinion(def: WeaponDef): void {
+  private summonMinion(def: WeaponDef, owner = 0): void {
     const maxAlive = def.special?.maxAlive ?? 1;
-    if (this.minions.length >= maxAlive) return;
+    // 上限按「这一件法宝自己」算：两把招魂幡各招一只，而不是第二把抢不到名额
+    if (this.minions.filter((m) => (m.owner ?? 0) === owner).length >= maxAlive) return;
     const inherit = def.special?.inherit ?? 0.3;
     const atk = (6 + 20 * inherit) * (1 + (this.stats.engineering ?? 0) / 100);
 
+    const born = this.minions.filter((m) => (m.owner ?? 0) === owner).length;
+    const slot = owner * 1.9 + born * 1.15 - 0.6;
     this.minions.push({
-      x: this.player.x + rand(-26, 26),
-      y: this.player.y + 46,
+      owner,
+      slot,
+      x: this.player.x + Math.cos(slot) * 62,
+      y: this.player.y + 18 + Math.sin(slot) * 62,
       r: 12,
       hp: 999,
       maxHp: 999,
@@ -2786,12 +2810,17 @@ export class World {
       m.wobble += dt * 6;
       m.flash = Math.max(0, m.flash - dt);
 
-      const dx = this.player.x - m.x;
-      const dy = this.player.y - m.y;
+      // 每只鬼仆有自己的站位槽，绕玩家散开；否则两把幡招出的鬼仆会重叠成一只
+      const slot = m.slot ?? 0;
+      const tx = this.player.x + Math.cos(slot) * 62;
+      const ty = this.player.y + 18 + Math.sin(slot) * 62;
+      const dx = tx - m.x;
+      const dy = ty - m.y;
       const d = Math.hypot(dx, dy) || 1;
-      if (d > 78) {
-        m.x += (dx / d) * 240 * dt;
-        m.y += (dy / d) * 240 * dt;
+      if (d > 6) {
+        const sp = Math.min(240, d * 8);
+        m.x += (dx / d) * sp * dt;
+        m.y += (dy / d) * sp * dt;
       }
 
       m.cd -= dt;

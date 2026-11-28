@@ -280,6 +280,10 @@ export interface BossShot {
 }
 
 export interface Minion {
+  /** 由第几件法宝召出（多把招魂幡各算各的存活上限，且站位错开） */
+  owner?: number;
+  /** 站位槽：绕玩家一圈的固定角度，避免多只鬼仆叠成一个 */
+  slot?: number;
   x: number;
   y: number;
   r: number;

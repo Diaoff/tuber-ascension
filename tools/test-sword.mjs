@@ -201,16 +201,18 @@ check(
 
 // ---- 回归：普通剑（竹叶剑）仍是单段、无贯穿
 await setup();
-await page.evaluate(() => {
+const plain = await page.evaluate(() => {
   const w = window.__world;
   w.stats.crit = 0;
+  // 拉近到射程内：扇面里两只 + 身后一只
+  w.enemies = [window.__mk(700, 372), window.__mk(722, 336), window.__mk(560, 360)];
   const def = window.__W.find((d) => d.id === "bamboo_sword");
   w.swordStrike(def, w.enemies[0]);
+  return w.enemies.map((e) => 9999 - e.hp);
 });
-const plain = await page.evaluate(() => window.__world.enemies.map((e) => 9999 - e.hp));
 check(
-  "普通剑也群攻：身后最近一只吃 60%，再远不连带",
-  plain[0] > 0 && Math.abs(plain[1] - plain[0] * 0.6) < 1 && plain[2] === 0,
+  "普通剑挥砍打全体：扇内副目标 80%、身后不中",
+  plain[0] > 0 && Math.abs(plain[1] - plain[0] * 0.8) < 1 && plain[2] === 0,
   plain.map((d) => d.toFixed(1)).join(" / "),
 );
 

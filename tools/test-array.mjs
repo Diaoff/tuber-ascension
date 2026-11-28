@@ -182,6 +182,23 @@ check(
   JSON.stringify(banner),
 );
 
+// ---- 两把招魂幡：各招一只、各占一个站位，不能叠成一个
+await setup(2);
+const twoBanners = await page.evaluate(() => {
+  const w = window.__world;
+  const def = window.__W.find((d) => d.id === "soul_banner");
+  const mk = () => ({ def, cd: 0, baseId: def.id, baseName: def.name, tier: def.tier });
+  w.updateWeapon(mk(), 0.016, 0);
+  w.updateWeapon(mk(), 0.016, 1);
+  const [a, b] = w.minions;
+  return { n: w.minions.length, gap: a && b ? Math.hypot(a.x - b.x, a.y - b.y) : 0, slots: [a?.slot, b?.slot] };
+});
+check(
+  "两把招魂幡各招一只且站位错开",
+  twoBanners.n === 2 && twoBanners.gap > 20,
+  `只数 ${twoBanners.n} / 间距 ${twoBanners.gap.toFixed(0)}`,
+);
+
 const failed = results.filter((r) => !r.ok);
 console.log(errs.length ? errs.join("\n") : "NO_ERRORS");
 console.log(failed.length ? "FAIL" : "PASS");

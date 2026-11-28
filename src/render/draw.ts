@@ -261,32 +261,54 @@ function drawMinions(ctx: CanvasRenderingContext2D, w: World, time: number): voi
     ctx.globalAlpha = 0.3;
     ctx.fillStyle = "#000";
     ctx.beginPath();
-    ctx.ellipse(0, 12, 12, 5, 0, 0, TAU);
+    ctx.ellipse(0, 9, 8, 3.5, 0, 0, TAU);
     ctx.fill();
     ctx.globalAlpha = 1;
 
-    // 鬼仆：半透明幽紫
-    const g = ctx.createRadialGradient(0, 0, 2, 0, 0, 20);
-    g.addColorStop(0, "rgba(180,160,240,0.9)");
-    g.addColorStop(1, "rgba(120,90,190,0.15)");
+    // 鬼仆：半透明幽紫，体型明显小于主人；按站位槽微调色相
+    const slot = m.slot ?? 0;
+    const hue = 258 + slot * 14;
+    const g = ctx.createRadialGradient(0, 0, 2, 0, 0, 13);
+    g.addColorStop(0, `hsla(${hue}, 62%, 78%, 0.9)`);
+    g.addColorStop(1, `hsla(${hue}, 58%, 58%, 0.15)`);
     ctx.fillStyle = g;
     ctx.beginPath();
-    ctx.arc(0, 0, 15, 0, TAU);
+    ctx.arc(0, 0, 10.5, 0, TAU);
     ctx.fill();
 
     ctx.fillStyle = "rgba(40,25,70,0.85)";
     for (const s of [-1, 1]) {
       ctx.beginPath();
-      ctx.arc(s * 4, -2, 2, 0, TAU);
+      ctx.arc(s * 3, -2, 1.6, 0, TAU);
       ctx.fill();
     }
     // 尾焰
-    ctx.strokeStyle = "rgba(170,140,230,0.5)";
+    ctx.strokeStyle = `hsla(${hue}, 60%, 72%, 0.5)`;
     ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.moveTo(0, 10);
-    ctx.quadraticCurveTo(Math.sin(time * 4) * 6, 22, 0, 28);
+    ctx.moveTo(0, 8);
+    ctx.quadraticCurveTo(Math.sin(time * 4) * 5, 18, 0, 23);
     ctx.stroke();
+
+    // 头顶小幡：每只鬼仆都挂一面，两把招魂幡并排时一眼看出是两只
+    ctx.save();
+    ctx.translate(0, -15);
+    ctx.rotate(Math.sin(time * 2 + m.wobble) * 0.12 + slot * 0.18);
+    ctx.strokeStyle = "#6b4a2a";
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(0, 6);
+    ctx.lineTo(0, -8);
+    ctx.stroke();
+    ctx.fillStyle = `hsla(${hue}, 55%, 66%, 0.95)`;
+    ctx.beginPath();
+    ctx.moveTo(0, -8);
+    ctx.lineTo(6, -5.5);
+    ctx.lineTo(6, 1);
+    ctx.lineTo(0, -1.5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
 
     ctx.restore();
   }
@@ -1307,6 +1329,254 @@ function drawDecoy(ctx: CanvasRenderingContext2D, w: World, time: number): void 
   ctx.restore();
 }
 
+/** 阶位主色：凡灰、灵青、宝蓝、仙紫、道金 */
+function tierTint(tier: number): string {
+  return tier >= 5 ? "#ffd37a" : tier === 4 ? "#d3a6ff" : tier === 3 ? "#8fb0ff" : tier === 2 ? "#9fd8c8" : "#cbd5e1";
+}
+
+/**
+ * 手持法宝：每件绕身一圈站位，出手时朝目标甩出去。
+ * 零美术方案——按类别画剪影：剑/钝器/符/铃/旗/弓/镜与葫芦。
+ */
+function drawHeldWeapons(ctx: CanvasRenderingContext2D, w: World, time: number): void {
+  const list = w.weapons.slice(0, 6);
+  const n = list.length;
+  if (!n) return;
+
+  for (let i = 0; i < n; i++) {
+    const inst = list[i];
+    const anim = w.weaponAnim[i];
+    // 左右各一列：靠身体两侧立着，不绕圈、不糊脸
+    const half = Math.ceil(n / 2);
+    const side = i < half ? -1 : 1;
+    const row = i < half ? i : i - half;
+    const rows = n === 1 ? 1 : Math.max(1, n - half);
+    const hx = side * 42;
+    const hy = -((rows - 1) * 14) + row * 28 + 6;
+    const restA = side < 0 ? -Math.PI / 2 : Math.PI / 2;
+
+    ctx.save();
+    ctx.translate(hx, hy);
+    let rot = restA + (side < 0 ? -0.22 : 0.22) * (row === 0 ? 1 : -0.4);
+    let lunge = 0;
+    if (anim && anim.t > 0.02) {
+      const k = Math.min(1, anim.t);
+      rot = anim.aim + Math.PI / 2 + 0.3;
+      lunge = 9 * k;
+    }
+    ctx.translate(Math.cos(rot - Math.PI / 2) * lunge, Math.sin(rot - Math.PI / 2) * lunge);
+    ctx.rotate(rot);
+    ctx.scale(0.9, 0.9);
+    // 出手时留一记残影，静止时轻微呼吸摆动
+    if (anim && anim.t > 0.05) {
+      ctx.save();
+      ctx.globalAlpha = 0.25 * anim.t;
+      ctx.rotate(-0.55 * anim.t);
+      ctx.translate(0, -2);
+      drawWeaponShape(ctx, inst.def.class, inst.baseId, inst.tier, 0);
+      ctx.restore();
+    }
+    drawWeaponShape(ctx, inst.def.class, inst.baseId, inst.tier, Math.sin(time * 2.1 + i) * 0.04);
+    ctx.restore();
+  }
+}
+
+/** 单件法宝剪影：手柄在原点，刃/头朝 -y */
+function drawWeaponShape(
+  ctx: CanvasRenderingContext2D,
+  cls: string,
+  id: string,
+  tier: number,
+  tilt: number,
+): void {
+  const tint = tierTint(tier);
+  const len = 12 + tier * 1.2;
+  ctx.save();
+  ctx.rotate(tilt);
+
+  const handle = () => {
+    ctx.strokeStyle = "#7a5230";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(0, 7);
+    ctx.lineTo(0, -2);
+    ctx.stroke();
+    ctx.fillStyle = "#c9a24a";
+    ctx.fillRect(-2.6, 4, 5.2, 2.2);
+  };
+
+  if (cls === "sword") {
+    handle();
+    ctx.fillStyle = tint;
+    ctx.globalAlpha = id === "taixu_sword" ? 0.72 : 1;
+    ctx.beginPath();
+    ctx.moveTo(0, -4);
+    ctx.lineTo(2.4, -6);
+    ctx.lineTo(1.5, -len - 8);
+    ctx.lineTo(0, -len - 12);
+    ctx.lineTo(-1.5, -len - 8);
+    ctx.lineTo(-2.4, -6);
+    ctx.closePath();
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = "rgba(255,255,255,0.55)";
+    ctx.lineWidth = 0.9;
+    ctx.beginPath();
+    ctx.moveTo(0, -8);
+    ctx.lineTo(0, -len - 6);
+    ctx.stroke();
+  } else if (cls === "blade") {
+    handle();
+    ctx.fillStyle = tint;
+    if (id === "stone_lock") {
+      ctx.beginPath();
+      ctx.arc(0, -len - 2, 7.5, 0, TAU);
+      ctx.fill();
+      ctx.fillStyle = "rgba(0,0,0,0.25)";
+      ctx.beginPath();
+      ctx.arc(-2, -len - 4, 2.2, 0, TAU);
+      ctx.fill();
+    } else if (id === "vajra_fist") {
+      ctx.beginPath();
+      ctx.roundRect(-4, -len - 6, 8, 10, 3);
+      ctx.fill();
+    } else {
+      ctx.beginPath();
+      ctx.moveTo(-2.6, -4);
+      ctx.lineTo(2.6, -4);
+      ctx.lineTo(3.6, -len - 4);
+      ctx.lineTo(-3.6, -len - 4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = "rgba(0,0,0,0.3)";
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+  } else if (cls === "talisman") {
+    ctx.fillStyle = "#e8d8a4";
+    ctx.fillRect(-3.6, -len - 10, 7.2, len + 4);
+    ctx.strokeStyle = tint;
+    ctx.lineWidth = 1.4;
+    for (let k = 0; k < 3; k++) {
+      ctx.beginPath();
+      ctx.moveTo(-1.6, -len - 6 + k * 5);
+      ctx.lineTo(1.6, -len - 6 + k * 5);
+      ctx.stroke();
+    }
+    ctx.strokeStyle = "#9a6a3a";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(0, -4);
+    ctx.lineTo(0, 3);
+    ctx.stroke();
+  } else if (cls === "sound") {
+    ctx.strokeStyle = "#7a5230";
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.arc(0, -len + 4, 6, Math.PI * 0.9, Math.PI * 2.1);
+    ctx.stroke();
+    ctx.fillStyle = tint;
+    if (id === "jiaowei_qin") {
+      ctx.beginPath();
+      ctx.moveTo(-7, -4);
+      ctx.quadraticCurveTo(0, -12, 7, -4);
+      ctx.quadraticCurveTo(0, -7, -7, -4);
+      ctx.fill();
+    } else {
+      ctx.beginPath();
+      ctx.arc(0, -len + 4, 6.2, 0, TAU);
+      ctx.fill();
+      ctx.fillStyle = "rgba(0,0,0,0.28)";
+      ctx.beginPath();
+      ctx.arc(0, -len + 4, 2.4, 0, TAU);
+      ctx.fill();
+    }
+  } else if (cls === "array") {
+    // 旗：杆 + 布。招魂幡的布是幽紫，万魂幡双旗
+    ctx.strokeStyle = "#6b4a2a";
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.moveTo(0, 8);
+    ctx.lineTo(0, -len - 10);
+    ctx.stroke();
+    const sx = Math.sin(0) * 0.0 + 7;
+    const col = id === "soul_banner" ? "#a98cff" : id === "ten_thousand_souls" ? "#8f7ae6" : tint;
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    ctx.moveTo(0, -len - 10);
+    ctx.lineTo(sx, -len - 6);
+    ctx.lineTo(sx + 1, -len + 2);
+    ctx.lineTo(0, -len - 2);
+    ctx.closePath();
+    ctx.fill();
+    if (id === "ten_thousand_souls") {
+      ctx.beginPath();
+      ctx.moveTo(0, -len - 2);
+      ctx.lineTo(sx - 1, -len + 1);
+      ctx.lineTo(sx, -len + 9);
+      ctx.lineTo(0, -len + 5);
+      ctx.closePath();
+      ctx.fill();
+    }
+  } else if (cls === "ranged") {
+    ctx.strokeStyle = tint;
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.arc(3, -len, 12, Math.PI * 0.62, Math.PI * 1.38);
+    ctx.stroke();
+    ctx.strokeStyle = "rgba(255,255,255,0.5)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(-4, -len - 6);
+    ctx.lineTo(-4, -len + 6);
+    ctx.stroke();
+  } else {
+    // 奇门：照妖镜 / 紫金葫芦
+    if (id === "demon_gourd") {
+      ctx.fillStyle = tint;
+      ctx.beginPath();
+      ctx.arc(0, -8, 5, 0, TAU);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(0, -17, 6.5, 0, TAU);
+      ctx.fill();
+      ctx.strokeStyle = "#6b4a2a";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-2, -22);
+      ctx.lineTo(0, -26);
+      ctx.stroke();
+    } else {
+      ctx.fillStyle = "rgba(210,235,255,0.85)";
+      ctx.beginPath();
+      ctx.arc(0, -len + 2, 7.4, 0, TAU);
+      ctx.fill();
+      ctx.strokeStyle = tint;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, -len + 2, 7.4, 0, TAU);
+      ctx.stroke();
+      ctx.strokeStyle = "rgba(255,255,255,0.6)";
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(-3, -len - 1);
+      ctx.lineTo(3, -len + 5);
+      ctx.stroke();
+    }
+  }
+
+  // 阶位微光，让高阶法宝在暗场里能看出差别
+  if (tier >= 3) {
+    ctx.globalAlpha = 0.16 + tier * 0.03;
+    ctx.fillStyle = tint;
+    ctx.beginPath();
+    ctx.arc(0, -len / 2 - 3, 2.6, 0, TAU);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+  ctx.restore();
+}
+
 function drawPlayer(
   ctx: CanvasRenderingContext2D,
   w: World,
@@ -1367,8 +1637,8 @@ function drawPlayer(
   ctx.fill();
   ctx.globalAlpha = blink;
 
-  if (isQing) {
-    // 剑修背剑，代替灵薯的芽
+  if (isQing && w.weapons.length === 0) {
+    // 剑修背剑，代替灵薯的芽（手里拿到法宝后就让位给真法宝）
     const sway = Math.sin(time * 2.2) * 0.05;
     ctx.save();
     ctx.rotate(-0.5 + sway);
@@ -1427,6 +1697,9 @@ function drawPlayer(
     ctx.arc(s * 11, 5, 3.4, 0, TAU);
     ctx.fill();
   }
+
+  // 手里的法宝（最后画，压在身上，看起来是握着）
+  drawHeldWeapons(ctx, w, time);
 
   ctx.restore();
 }
