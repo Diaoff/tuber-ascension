@@ -33,7 +33,8 @@ import type {
 
 export const WORLD_W = 1280;
 export const WORLD_H = 720;
-export const M1_LAST_WAVE = 8;
+/** 一局打多少劫。M1 做 8 波验手感，M3 放长到 20 波走完整五层境界 */
+export const LAST_WAVE = 20;
 
 /** 灵石/灵果的吸引半径与速度区间（低于玩家移速会永远吃不到） */
 const LURE_R = 280;
@@ -356,7 +357,7 @@ export class World {
     this.lastReward = 3 + this.wave;
     this.material += this.lastReward;
 
-    if (this.wave >= M1_LAST_WAVE) {
+    if (this.wave >= LAST_WAVE) {
       this.phase = "win";
       return;
     }
@@ -599,9 +600,6 @@ export class World {
 
   private spawnOne(cfg: WaveDef): void {
     const id = pickWeighted(cfg.pool);
-    const def = enemyById(id);
-    const grow = Math.pow(1 + BALANCE.enemy.hpGrowthPerWave, this.wave - 1);
-    const hp = BALANCE.enemy.hpBase * def.hpMul * grow;
 
     const M = 48;
     let x = 0;
@@ -624,23 +622,38 @@ export class World {
       if (dist(x, y, this.player.x, this.player.y) > 260) break;
     }
 
+    this.spawnAt(id, x, y);
+    this.spawned += 1;
+  }
+
+  /** 在指定坐标生成一只敌人。gen=1 表示分裂出的小体，hpScale 压低血量与体型。 */
+  private spawnAt(id: string, x: number, y: number, gen = 0, hpScale = 1): void {
+    const def = enemyById(id);
+    const grow = Math.pow(1 + BALANCE.enemy.hpGrowthPerWave, this.wave - 1);
+    const hp = BALANCE.enemy.hpBase * def.hpMul * grow * hpScale;
+
     this.enemies.push({
       def,
       x,
       y,
-      r: def.radius,
+      r: def.radius * (hpScale < 1 ? 0.72 : 1),
       hp,
       maxHp: hp,
       speed: this.player.speed * def.speedMul * ENEMY_SPEED_SCALE,
-      damage: def.damage,
+      damage: Math.max(1, Math.round(def.damage * (hpScale < 1 ? 0.7 : 1))),
       tags: def.tags,
       flash: 0,
       kx: 0,
       ky: 0,
       wobble: rand(0, Math.PI * 2),
-      spawnT: 0,
+      spawnT: hpScale < 1 ? 0.18 : 0,
+      actCd: rand(0.4, 1.4),
+      windup: 0,
+      dashT: 0,
+      dirX: 0,
+      dirY: 0,
+      gen,
     });
-    this.spawned += 1;
   }
 
   // ---------------------------------------------------------------- 法宝
@@ -1159,6 +1172,13 @@ export class World {
   private killEnemy(e: EnemyEntity): void {
     this.kills += 1;
 
+    // 蜈蚣被劈开会断成两截，各带 45% 血量，断出来的不再分裂
+    if (e.def.behavior === "splitter" && !e.gen) {
+      for (let i = 0; i < 2; i++) {
+        this.spawnAt(e.def.id, e.x + rand(-26, 26), e.y + rand(-26, 26), 1, 0.45);
+      }
+    }
+
     if (e.boss) {
       this.shake = Math.max(this.shake, 22);
       this.bursts.push({
@@ -1195,6 +1215,8 @@ export class World {
       });
     }
 
+    // 灵石面值随劫数走：20 波长局里后期一件玄品要 90+，面值还停在 1 就永远买不起
+    const gem = 1 + Math.floor((this.wave - 1) / 5);
     const drops = e.boss ? 10 : e.def.radius >= 22 ? 2 : 1;
     for (let i = 0; i < drops; i++) {
       this.loots.push({
@@ -1204,7 +1226,7 @@ export class World {
         y: e.y + rand(-6, 6),
         vx: 0,
         vy: 0,
-        value: 1,
+        value: gem,
         spin: rand(0, Math.PI * 2),
       });
     }
@@ -1233,6 +1255,11 @@ export class World {
       ky: 0,
       wobble: 0,
       spawnT: 0.3,
+      actCd: 0,
+      windup: 0,
+      dashT: 0,
+      dirX: 0,
+      dirY: 0,
       boss: {
         cd: 2.4,
         tele: null,
@@ -1372,6 +1399,11 @@ export class World {
         ky: 0,
         wobble: rand(0, Math.PI * 2),
         spawnT: 0,
+        actCd: rand(0.4, 1.4),
+        windup: 0,
+        dashT: 0,
+        dirX: 0,
+        dirY: 0,
       });
       this.bursts.push({ x, y, r: 34, life: 0.3, maxLife: 0.3, color: "rgba(180,160,120,0.5)" });
     }
@@ -1442,6 +1474,7 @@ export class World {
     e.spawnT = Math.min(0.3, e.spawnT + dt);
     e.flash = Math.max(0, e.flash - dt);
     e.wobble += dt * 7;
+    e.actCd -= dt;
 
     e.kx *= Math.max(0, 1 - dt * 9);
     e.ky *= Math.max(0, 1 - dt * 9);
@@ -1450,12 +1483,136 @@ export class World {
     const dx = p.x - e.x;
     const dy = p.y - e.y;
     const l = Math.hypot(dx, dy) || 1;
-    e.x += ((dx / l) * e.speed + e.kx) * dt;
-    e.y += ((dy / l) * e.speed + e.ky) * dt;
+    const nx = dx / l;
+    const ny = dy / l;
+
+    const beh = e.def.behavior;
+    if (beh === "ranged") this.updateRanged(e, dt, l, nx, ny);
+    else if (beh === "dasher") this.updateDasher(e, dt, l, nx, ny);
+    else if (beh === "summoner") this.updateSummoner(e, dt, l, nx, ny);
+    else if (beh === "exploder") this.updateExploder(e, dt, l, nx, ny);
+    else if (beh === "float") {
+      // 鬼火：不追人，朝玩家慢慢漂，叠加横向正弦，显得「飘」而不是「冲」
+      const drift = e.speed * 0.4;
+      const sway = Math.sin(e.wobble * 0.55) * 0.9;
+      e.x += (nx * drift - ny * drift * sway + e.kx) * dt;
+      e.y += (ny * drift + nx * drift * sway + e.ky) * dt;
+    } else {
+      e.x += (nx * e.speed + e.kx) * dt;
+      e.y += (ny * e.speed + e.ky) * dt;
+    }
 
     if (dist(e.x, e.y, p.x, p.y) < e.r + p.r && p.iframes <= 0) {
       this.damagePlayer(e.damage);
     }
+  }
+
+  /** 远程：卡在射程边缘来回走位，冷却好就吐一发弹，不贴身 */
+  private updateRanged(e: EnemyEntity, dt: number, l: number, nx: number, ny: number): void {
+    const range = e.def.attackRange ?? 240;
+    let mv = 0;
+    if (l > range + 20) mv = 1;
+    else if (l < range - 70) mv = -0.8;
+
+    e.x += nx * e.speed * mv * dt;
+    e.y += ny * e.speed * mv * dt;
+
+    if (e.actCd <= 0 && l <= range * 1.3) {
+      const sp = 330;
+      this.bossShots.push({
+        x: e.x,
+        y: e.y,
+        vx: nx * sp,
+        vy: ny * sp,
+        r: 5.5,
+        damage: e.damage,
+        life: 2.4,
+        maxLife: 2.4,
+        tone: e.def.id === "scorpion" ? "poison" : "ghost",
+      });
+      e.actCd = e.def.attackCooldown ?? 2;
+    }
+  }
+
+  /** 俯冲：慢慢飘近，够得着就先蓄力 0.5 秒（方向锁死），然后 3.4 倍速直线冲 */
+  private updateDasher(e: EnemyEntity, dt: number, l: number, nx: number, ny: number): void {
+    if (e.windup > 0) {
+      e.windup -= dt;
+      if (e.windup <= 0) e.dashT = 0.34;
+      return;
+    }
+    if (e.dashT > 0) {
+      e.dashT -= dt;
+      e.x += e.dirX * e.speed * 3.4 * dt;
+      e.y += e.dirY * e.speed * 3.4 * dt;
+      if (e.dashT <= 0) e.actCd = e.def.dashCooldown ?? 2.4;
+      return;
+    }
+
+    e.x += nx * e.speed * 0.5 * dt;
+    e.y += ny * e.speed * 0.5 * dt;
+
+    if (e.actCd <= 0 && l < 560) {
+      e.windup = 0.5;
+      e.dirX = nx;
+      e.dirY = ny;
+    }
+  }
+
+  /** 召唤：躲在 220 距离外放纸人，自己不贴身 */
+  private updateSummoner(e: EnemyEntity, dt: number, l: number, nx: number, ny: number): void {
+    const range = 220;
+    let mv = 0;
+    if (l > range + 40) mv = 1;
+    else if (l < range - 70) mv = -0.7;
+
+    e.x += nx * e.speed * mv * dt;
+    e.y += ny * e.speed * mv * dt;
+
+    if (e.actCd <= 0) {
+      const cfg = e.def.summon ?? { id: "paper_man", count: 2, cooldown: 6 };
+      for (let i = 0; i < cfg.count; i++) {
+        this.spawnAt(cfg.id, e.x + rand(-38, 38), e.y + rand(-38, 38), 1, 0.6);
+      }
+      this.bursts.push({
+        x: e.x,
+        y: e.y,
+        r: 54,
+        life: 0.5,
+        maxLife: 0.5,
+        color: "rgba(180,140,255,0.55)",
+      });
+      e.actCd = cfg.cooldown ?? 6;
+    }
+  }
+
+  /** 自爆：贴到 110 以内点引信 0.7 秒（停住闪烁），时间到就炸，自己也消失 */
+  private updateExploder(e: EnemyEntity, dt: number, l: number, nx: number, ny: number): void {
+    if (e.windup > 0) {
+      e.windup -= dt;
+      if (e.windup <= 0) {
+        const r = e.def.explodeRadius ?? 80;
+        this.bursts.push({
+          x: e.x,
+          y: e.y,
+          r,
+          life: 0.42,
+          maxLife: 0.42,
+          color: "rgba(255,150,110,0.85)",
+        });
+        this.shake = Math.max(this.shake, 8);
+        if (dist(this.player.x, this.player.y, e.x, e.y) < r + this.player.r) {
+          this.damagePlayer(e.damage);
+        }
+        e.hp = 0;
+      }
+      return;
+    }
+
+    e.x += nx * e.speed * dt;
+    e.y += ny * e.speed * dt;
+
+    if (l < 110) e.windup = 0.7;
   }
 
   private damagePlayer(amount: number): void {

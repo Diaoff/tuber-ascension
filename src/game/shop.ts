@@ -55,11 +55,23 @@ const MATERIALS = ITEMS.filter(
   (i) => i.category === "material" && i.tier <= ITEM_MAX_TIER,
 );
 
-/** 按道体限制取可用法宝：有 only_class 时用该类全池（按品阶门槛），否则用基础六件 */
+/**
+ * 取本劫可用法宝：
+ * - 土灵子（无限制）：前两劫锁 M1 六件池保证开局可复现，第 3 劫起放开全池
+ * - 有限制道体（青霜）：取该类全池
+ * 两者都按品阶门槛走，20 波长局才供得上货。
+ */
 export function availableWeapons(classes: string[] | null, wave: number): string[] {
-  if (!classes || classes.length === 0) return M1_WEAPON_IDS;
-  const cap = wave <= 2 ? 2 : wave <= 4 ? 3 : wave <= 6 ? 4 : 5;
-  return WEAPONS.filter((w) => classes.includes(w.class) && w.tier <= cap).map((w) => w.id);
+  const cap = wave <= 2 ? 2 : wave <= 4 ? 3 : wave <= 8 ? 4 : 5;
+  // 下限比上限更要紧：不留下限的话第 15 劫还在出竹叶剑（7 伤害），四个货位能废掉三个
+  const floor = wave <= 5 ? 1 : wave <= 9 ? 2 : wave <= 13 ? 3 : 4;
+  if (!classes || classes.length === 0) {
+    if (wave <= 2) return M1_WEAPON_IDS;
+    return WEAPONS.filter((w) => w.tier >= floor && w.tier <= cap).map((w) => w.id);
+  }
+  return WEAPONS.filter((w) => classes.includes(w.class) && w.tier >= floor && w.tier <= cap).map(
+    (w) => w.id,
+  );
 }
 
 function pickGood(used: Set<string>, pool: string[]): ShopGood | null {

@@ -78,6 +78,7 @@ function decide(w) {
 
 // 坊市决策：法宝优先（按有效 DPS），其次灵石够的丹药/灵材
 const bought = [];
+const sold = [];
 const insightsTaken = [];
 
 /** 悟道打分：优先开窍与术威，其余按攻防收益排序 */
@@ -108,33 +109,73 @@ function insightStep(w) {
   insightsTaken.push(name);
 }
 
+const weaponDps = (g) => (g.weapon ? g.weapon.damage / g.weapon.cooldown : 0);
+
+/** 最弱一件已装法宝：满窍时要靠炼化它给更强的法宝腾位 */
+function weakestWeapon(w) {
+  let idx = -1;
+  let dps = Infinity;
+  for (let i = 0; i < w.weapons.length; i++) {
+    const inst = w.weapons[i];
+    const d = inst.def.damage / inst.def.cooldown;
+    if (d < dps) { dps = d; idx = i; }
+  }
+  return { idx, dps };
+}
+
 function shopStep(w) {
   let rounds = 0;
-  while (rounds < 3) {
+  let items = 0;
+  while (rounds < 6) {
     rounds++;
     let best = -1;
     let bestScore = -1;
+    let bestIsWeapon = false;
     const slots = w.shop.slots;
+
     for (let i = 0; i < slots.length; i++) {
       const g = slots[i];
       if (!g) continue;
       if (g.price > w.material) continue;
+
       if (g.kind === "weapon") {
-        if (w.usedSlots + (g.slots || 1) > w.slotLimit) continue;
-        const d = g.weapon ? g.weapon.damage / g.weapon.cooldown : 0;
-        const score = 200 + d;
-        if (score > bestScore) { bestScore = score; best = i; }
+        const d = weaponDps(g);
+        // 同 id 同阶能合璧，买它等于直接上一阶，价值 ×2.2
+        const mergeable = w.weapons.some((x) => x.baseId === g.id && x.tier === g.tier);
+        const score = 300 + (mergeable ? d * 2.2 : d) * 2;
+        if (score > bestScore) { bestScore = score; best = i; bestIsWeapon = true; }
       } else {
+        // 灵石先留给法宝：只有余裕时才买丹药灵材，且每劫最多两件
+        if (w.material < 90 || items >= 2) continue;
         const score = 100 + (g.price || 0) / 50;
-        if (score > bestScore) { bestScore = score; best = i; }
+        if (score > bestScore) { bestScore = score; best = i; bestIsWeapon = false; }
       }
     }
+
     if (best < 0) break;
     const g = w.shop.slots[best];
+
+    // 灵窍不够时，先炼化最弱那件再买（否则 20 波后期永远卡在六件凡品上）
+    if (g.kind === "weapon" && w.usedSlots + (g.slots || 1) > w.slotLimit) {
+      const weak = weakestWeapon(w);
+      if (weak.idx >= 0 && weaponDps(g) > weak.dps * 1.15) {
+        const name = w.weapons[weak.idx].def.name;
+        w.sellWeapon(weak.idx);
+        sold.push(name);
+      } else {
+        break;
+      }
+    }
+
     const r = w.buy(best);
-    if (r === "ok") bought.push(`${g.name}(${g.price})`);
-    else break;
+    if (r === "ok") {
+      bought.push(`${g.name}(${g.price})`);
+      if (!bestIsWeapon) items++;
+    } else break;
   }
+
+  // 还有闲钱就换一轮货，别让后期灵石躺着
+  if (w.material > 220) w.reroll();
   w.continueFromShop();
 }
 
@@ -154,7 +195,8 @@ function run() {
   let bossKillFlag = false;
   const bossLog = [];
 
-  while (t < 300 && w.phase !== "dead" && w.phase !== "win") {
+  const MAX_SIM_SEC = 900; // 20 波长局实测约 700 秒游戏时间
+  while (t < MAX_SIM_SEC && w.phase !== "dead" && w.phase !== "win") {
     if (w.phase === "insight") {
       insightStep(w);
       lastPhase = w.phase;
@@ -222,6 +264,7 @@ console.log(
   `\n结果：${w.phase} | 用时 ${t.toFixed(1)}s | 击杀 ${w.kills} | 灵石 ${w.material} | 波次 ${w.wave} | 法宝 ${w.weapons.length} 件` ,
 );
 if (bought.length) console.log(`购得：${bought.join("、")}`);
+if (sold.length) console.log(`炼化：${sold.join("、")}`);
 if (insightsTaken.length) console.log(`悟道：${insightsTaken.join("、")}`);
 if (bossLog.length) console.log(`劫主：${bossLog.join(" / ")}`);
 else console.log("劫主：本局未触发");

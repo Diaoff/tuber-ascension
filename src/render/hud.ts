@@ -1,5 +1,5 @@
 import { TAU } from "../core/util";
-import { M1_LAST_WAVE, WORLD_H, WORLD_W } from "../game/world";
+import { LAST_WAVE, WORLD_H, WORLD_W } from "../game/world";
 import type { World } from "../game/world";
 
 const FONT = '"PingFang SC","Noto Sans SC","Hiragino Sans GB",sans-serif';
@@ -78,7 +78,7 @@ function drawWaveInfo(ctx: CanvasRenderingContext2D, w: World, time: number): vo
 
   ctx.font = `600 15px ${FONT}`;
   ctx.fillStyle = "rgba(232,226,214,0.62)";
-  ctx.fillText(`第 ${w.wave} 劫 / ${M1_LAST_WAVE}　·　${w.realm.name}`, cx, 32);
+  ctx.fillText(`第 ${w.wave} 劫 / ${LAST_WAVE}　·　${w.realm.name}`, cx, 32);
 
   const t = Math.max(0, Math.ceil(w.timeLeft));
   const pulse = 1 + Math.sin(time * 3) * 0.02;

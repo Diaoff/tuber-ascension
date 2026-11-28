@@ -58,6 +58,17 @@ export interface EnemyEntity {
   ky: number;
   wobble: number;
   spawnT: number;
+  /** 行为冷却（远程射击 / 召唤 / 俯冲节奏） */
+  actCd: number;
+  /** 蓄力或引信剩余；>0 表示处于预警态且停住不动 */
+  windup: number;
+  /** 俯冲剩余时间 */
+  dashT: number;
+  /** 蓄力时锁定的方向 */
+  dirX: number;
+  dirY: number;
+  /** 分裂体代数，1 表示已是小体、不再分 */
+  gen?: number;
 }
 
 export interface Loot {
@@ -104,6 +115,7 @@ export interface SwordArray {
   element: string;
   life: number;
   maxLife: number;
+  /** 弹幕配色：鬼火（默认）/ 毒针 / 血煞 / 雷 */
 }
 
 export interface Floater {
@@ -155,7 +167,7 @@ export interface Projectile {
   speed: number;
 }
 
-/** 劫主弹幕（鬼火） */
+/** 敌方弹幕（鬼火 / 毒针 / 血煞） */
 export interface BossShot {
   x: number;
   y: number;
@@ -165,6 +177,8 @@ export interface BossShot {
   damage: number;
   life: number;
   maxLife: number;
+  /** 弹幕配色：默认鬼火 */
+  tone?: "ghost" | "poison" | "blood" | "thunder";
 }
 
 export interface Minion {

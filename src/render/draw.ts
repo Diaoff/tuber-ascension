@@ -308,9 +308,12 @@ function drawTelegraphs(ctx: CanvasRenderingContext2D, w: World, time: number): 
 
 function drawBossShots(ctx: CanvasRenderingContext2D, w: World, time: number): void {
   for (const s of w.bossShots) {
+    const tone = s.tone ?? "ghost";
+    const rgb =
+      tone === "poison" ? "180,225,90" : tone === "blood" ? "224,96,90" : tone === "thunder" ? "232,208,112" : "140,230,190";
     const g = ctx.createRadialGradient(s.x, s.y, 0, s.x, s.y, 18);
-    g.addColorStop(0, "rgba(190,255,225,0.75)");
-    g.addColorStop(1, "rgba(120,220,180,0)");
+    g.addColorStop(0, `rgba(255,255,255,0.7)`);
+    g.addColorStop(1, `rgba(${rgb},0)`);
     ctx.fillStyle = g;
     ctx.beginPath();
     ctx.arc(s.x, s.y, 18, 0, TAU);
@@ -321,8 +324,8 @@ function drawBossShots(ctx: CanvasRenderingContext2D, w: World, time: number): v
     const tx = s.x - (s.vx / sp) * 22;
     const ty = s.y - (s.vy / sp) * 22;
     const tg = ctx.createLinearGradient(tx, ty, s.x, s.y);
-    tg.addColorStop(0, "rgba(140,230,190,0)");
-    tg.addColorStop(1, "rgba(140,230,190,0.55)");
+    tg.addColorStop(0, `rgba(${rgb},0)`);
+    tg.addColorStop(1, `rgba(${rgb},0.55)`);
     ctx.strokeStyle = tg;
     ctx.lineWidth = 7;
     ctx.beginPath();
@@ -330,12 +333,12 @@ function drawBossShots(ctx: CanvasRenderingContext2D, w: World, time: number): v
     ctx.lineTo(s.x, s.y);
     ctx.stroke();
 
-    ctx.fillStyle = "rgba(140,230,190,0.95)";
+    ctx.fillStyle = `rgba(${rgb},0.95)`;
     ctx.beginPath();
     ctx.arc(s.x, s.y, s.r, 0, TAU);
     ctx.fill();
 
-    ctx.fillStyle = "rgba(30,70,55,0.8)";
+    ctx.fillStyle = "rgba(24,32,26,0.8)";
     ctx.beginPath();
     ctx.arc(s.x, s.y, s.r * 0.45, 0, TAU);
     ctx.fill();
@@ -457,6 +460,16 @@ function drawBoss(ctx: CanvasRenderingContext2D, e: EnemyEntity, time: number): 
   void time;
 }
 
+/** 敌人族配色：按标签分色，让 20 波里的十几种怪一眼能分清 */
+function enemyPalette(e: EnemyEntity): { body: string; dark: string } {
+  if (e.boss) return { body: "#8a6fa8", dark: "#5b4670" };
+  if (e.tags.includes("thunder")) return { body: "#dcc063", dark: "#8f7420" };
+  if (e.tags.includes("blood")) return { body: "#a53549", dark: "#6b1e2c" };
+  if (e.tags.includes("ren")) return { body: "#7b8a99", dark: "#4a5560" };
+  if (e.tags.includes("xie")) return { body: "#8f74ab", dark: "#5c4a73" };
+  return { body: "#e08a4b", dark: "#c06a30" };
+}
+
 function drawEnemy(
   ctx: CanvasRenderingContext2D,
   e: EnemyEntity,
@@ -466,6 +479,41 @@ function drawEnemy(
     drawBoss(ctx, e, time);
     return;
   }
+
+  // 预警先画在世界坐标：俯冲方向线、自爆杀伤圈
+  if (e.def.behavior === "dasher" && e.windup > 0) {
+    const kk = 1 - e.windup / 0.5;
+    ctx.save();
+    ctx.globalAlpha = 0.3 + 0.45 * kk;
+    ctx.strokeStyle = "#ff7a5c";
+    ctx.lineWidth = 2 + 2.5 * kk;
+    ctx.setLineDash([10, 8]);
+    ctx.beginPath();
+    ctx.moveTo(e.x, e.y);
+    ctx.lineTo(e.x + e.dirX * 330, e.y + e.dirY * 330);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+  }
+
+  if (e.def.behavior === "exploder" && e.windup > 0) {
+    const rr = e.def.explodeRadius ?? 80;
+    const kk = e.windup / 0.7;
+    ctx.save();
+    ctx.globalAlpha = 0.12 + 0.2 * (1 - kk);
+    ctx.fillStyle = "#ff7a5c";
+    ctx.beginPath();
+    ctx.arc(e.x, e.y, rr, 0, TAU);
+    ctx.fill();
+    ctx.globalAlpha = 0.4 + 0.45 * (1 - kk);
+    ctx.strokeStyle = "#ff9a6a";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(e.x, e.y, rr * (1 - kk * 0.5), 0, TAU);
+    ctx.stroke();
+    ctx.restore();
+  }
+
   const k = Math.min(1, e.spawnT / 0.3);
   const scale = 0.55 + 0.45 * easeOut(k);
   const squash = 1 + Math.sin(e.wobble) * 0.06;
@@ -481,7 +529,22 @@ function drawEnemy(
   ctx.ellipse(0, r * 0.92, r * 1.02, r * 0.42, 0, 0, TAU);
   ctx.fill();
 
-  if (e.def.id === "mountain_imp") {
+  if (e.def.id === "ghost_fire") {
+    // 鬼火：半透明发光球，飘在半空
+    const g = ctx.createRadialGradient(0, 0, 0, 0, 0, r * 1.9);
+    g.addColorStop(0, "rgba(214,255,238,0.95)");
+    g.addColorStop(0.45, "rgba(150,236,198,0.55)");
+    g.addColorStop(1, "rgba(120,220,180,0)");
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 1.9, 0, TAU);
+    ctx.fill();
+
+    ctx.fillStyle = "rgba(190,255,228,0.95)";
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.62, 0, TAU);
+    ctx.fill();
+  } else if (e.def.id === "mountain_imp") {
     // 山魈：深褐大块，双角
     ctx.fillStyle = "#6b5443";
     ctx.beginPath();
@@ -505,20 +568,74 @@ function drawEnemy(
       ctx.fill();
     }
   } else {
-    // 狸猫妖：橙圆，双耳
-    ctx.fillStyle = "#e08a4b";
+    // 其余按族上色：妖=橙、邪=紫、人=青、血=暗红、雷=金
+    const pal = enemyPalette(e);
+
+    ctx.fillStyle = pal.body;
     ctx.beginPath();
     ctx.ellipse(0, 0, r, r * squash, 0, 0, TAU);
     ctx.fill();
 
-    ctx.fillStyle = "#c06a30";
-    for (const s of [-1, 1]) {
+    // 妖有耳，邪祟人形没有
+    if (e.tags.includes("yao")) {
+      ctx.fillStyle = pal.dark;
+      for (const s of [-1, 1]) {
+        ctx.beginPath();
+        ctx.moveTo(s * r * 0.45, -r * 0.72);
+        ctx.lineTo(s * r * 0.82, -r * 1.28);
+        ctx.lineTo(s * r * 0.16, -r * 0.95);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+
+    // 行为标记：分裂画节、自爆画符带、俯冲画小翅、召唤头顶法环
+    if (e.def.behavior === "splitter") {
+      ctx.strokeStyle = pal.dark;
+      ctx.lineWidth = 2;
+      for (let i = -1; i <= 1; i++) {
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.9, i * r * 0.34);
+        ctx.quadraticCurveTo(0, i * r * 0.34 + r * 0.18, r * 0.9, i * r * 0.34);
+        ctx.stroke();
+      }
+    } else if (e.def.behavior === "exploder") {
+      ctx.fillStyle = "rgba(255,196,92,0.92)";
+      for (let i = -1; i <= 1; i++) {
+        ctx.fillRect(-r * 0.85, i * r * 0.36 - 1.5, r * 1.7, 3);
+      }
+      if (e.windup > 0) {
+        ctx.globalAlpha = Math.min(1, e.windup * 3) * (0.7 + 0.3 * Math.sin(time * 40));
+        ctx.fillStyle = "#ff5a3c";
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 1.04, 0, TAU);
+        ctx.fill();
+        ctx.globalAlpha = 1;
+      }
+    } else if (e.def.behavior === "dasher") {
+      ctx.fillStyle = pal.dark;
+      for (const s of [-1, 1]) {
+        ctx.beginPath();
+        ctx.moveTo(s * r * 0.62, -r * 0.2);
+        ctx.lineTo(s * r * 1.5, -r * 0.85);
+        ctx.lineTo(s * r * 1.42, r * 0.35);
+        ctx.closePath();
+        ctx.fill();
+      }
+    } else if (e.def.behavior === "summoner") {
+      ctx.strokeStyle = "rgba(196,152,255,0.9)";
+      ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.moveTo(s * r * 0.45, -r * 0.72);
-      ctx.lineTo(s * r * 0.82, -r * 1.28);
-      ctx.lineTo(s * r * 0.16, -r * 0.95);
-      ctx.closePath();
-      ctx.fill();
+      ctx.arc(0, -r * 1.35, r * 0.38, 0, TAU);
+      ctx.stroke();
+    } else if (e.def.behavior === "ranged") {
+      // 远程背一根法器
+      ctx.strokeStyle = pal.dark;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(-r * 1.05, -r * 0.55);
+      ctx.lineTo(-r * 1.3, r * 0.5);
+      ctx.stroke();
     }
 
     ctx.fillStyle = "#2b211a";
@@ -527,7 +644,7 @@ function drawEnemy(
       ctx.arc(s * r * 0.32, -r * 0.16, r * 0.14, 0, TAU);
       ctx.fill();
     }
-    ctx.strokeStyle = "rgba(255,255,255,0.65)";
+    ctx.strokeStyle = "rgba(255,255,255,0.6)";
     ctx.lineWidth = 1.5;
     ctx.beginPath();
     ctx.moveTo(-r * 0.2, r * 0.3);
