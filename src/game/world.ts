@@ -50,6 +50,14 @@ function elementColor(element: string | undefined, fallback = "#ffffff"): string
   return (element && ELEMENT_COLOR[element]) || fallback;
 }
 
+/** 两角之差，归一到 -π~π，用来判断目标是否落在扇形内 */
+function angleDiff(a: number, b: number): number {
+  let d = a - b;
+  while (d > Math.PI) d -= Math.PI * 2;
+  while (d < -Math.PI) d += Math.PI * 2;
+  return d;
+}
+
 /** 灵石/灵果的吸引半径与速度区间（低于玩家移速会永远吃不到） */
 const LURE_R = 280;
 const LURE_MIN = 380;
@@ -127,6 +135,10 @@ export class World {
   private bossSpawned = false;
   /** 已发放到第几层境界（0 起，-1 为尚未发放） */
   private realmApplied = -1;
+
+  /** 金刚拳一类：连续命中堆叠的攻速（比例，0~cap），断档 0.7 秒清零 */
+  private rampSpeed = 0;
+  private rampTimer = 0;
   shake = 0;
 
   constructor() {
@@ -169,6 +181,8 @@ export class World {
     this.hitStop = 0;
     this.shake = 0;
     this.realmApplied = -1;
+    this.rampSpeed = 0;
+    this.rampTimer = 0;
     this.shop = createShop();
 
     this.player = {
@@ -578,6 +592,14 @@ export class World {
 
     this.updateSpawn(dt);
 
+    // 攻速堆叠断档就回落，逼玩家持续贴身打
+    if (this.rampSpeed > 0) {
+      this.rampTimer -= dt;
+      if (this.rampTimer <= 0) {
+        this.rampSpeed = 0;
+      }
+    }
+
     if (this.bossTimer > 0) {
       this.bossTimer -= dt;
       if (this.bossTimer <= 0 && !this.bossSpawned && this.waveCfg?.boss) {
@@ -681,7 +703,7 @@ export class World {
     const target = this.nearestEnemy(range);
     if (!target) return;
 
-    inst.cd = def.cooldown / (1 + (this.stats.attackSpeed ?? 0) / 100);
+    inst.cd = def.cooldown / (1 + (this.stats.attackSpeed ?? 0) / 100 + this.rampSpeed);
 
     // 诛仙剑是蓄力剑阵，出手间隔取蓄力时间与冷却的较大者
     if (def.special?.type === "burstArray") {
@@ -721,12 +743,40 @@ export class World {
 
   private meleeStrike(def: WeaponDef, target: EnemyEntity, aoe: boolean): void {
     const crit = this.rollCrit(def);
-    const dmg = this.rollDamage(def, target, crit);
+    const px = this.player.x;
+    const py = this.player.y;
+    const sp = def.special;
+    const range = def.range * (1 + (this.stats.rangePct ?? 0) / 100);
+    const ang = Math.atan2(target.y - py, target.x - px);
+
+    // 贴身加价：近战要站进怪堆才划算，站远了反而打折
+    const d0 = dist(px, py, target.x, target.y);
+    const closeMul = d0 <= 60 ? 1.25 : d0 <= 110 ? 1.1 : 0.85;
+    let dmg = this.rollDamage(def, target, crit) * closeMul;
+
+    // 横扫（狐尾鞭）：不认单个目标，整个扇形内全员吃伤害，暴击另乘倍率
+    if (sp?.type === "sweep") {
+      if (crit) dmg *= sp.critDamageMultiplier ?? 1;
+      const arc = sp.arc ?? 2.0;
+      for (const e of this.enemies) {
+        if (e.hp <= 0) continue;
+        if (dist(px, py, e.x, e.y) > range + e.r) continue;
+        if (Math.abs(angleDiff(Math.atan2(e.y - py, e.x - px), ang)) > arc / 2) continue;
+        this.applyHit(e, dmg, crit, def.element);
+        this.onMeleeHit(def);
+      }
+      this.sweepFx(px, py, ang, arc, range, def, crit);
+      this.shake = Math.max(this.shake, crit ? 7 : 3);
+      this.hitStop = 0.03;
+      return;
+    }
+
     this.applyHit(target, dmg, crit, def.element);
+    this.onMeleeHit(def);
 
     this.slashes.push({
-      x1: this.player.x,
-      y1: this.player.y,
+      x1: px,
+      y1: py,
       x2: target.x,
       y2: target.y,
       life: 0.14,
@@ -738,8 +788,25 @@ export class World {
     this.shake = Math.max(this.shake, crit ? 6 : 2);
     this.hitStop = 0.026;
 
+    // 击退（石锁）：把目标一圈整体往外推，同时画一记短扇环
+    if (sp?.type === "knockback") {
+      const radius = sp.radius ?? 70;
+      const force = sp.force ?? 1;
+      for (const e of this.enemies) {
+        if (e.hp <= 0) continue;
+        if (dist(e.x, e.y, target.x, target.y) > radius + e.r) continue;
+        const ex = e.x - px;
+        const ey = e.y - py;
+        const l = Math.hypot(ex, ey) || 1;
+        const push = 230 * force;
+        e.kx += (ex / l) * push;
+        e.ky += (ey / l) * push;
+      }
+      this.sweepFx(px, py, ang, 1.7, radius, def, crit);
+    }
+
     if (aoe) {
-      const radius = def.special?.radius ?? 70;
+      const radius = sp?.radius ?? 70;
       for (const e of this.enemies) {
         if (e === target || e.hp <= 0) continue;
         if (dist(e.x, e.y, target.x, target.y) < radius + e.r) {
@@ -755,6 +822,42 @@ export class World {
         color: "rgba(255,240,210,0.5)",
       });
     }
+  }
+
+  /** 近战命中后的法宝特效：击中回血 / 攻速堆叠 */
+  private onMeleeHit(def: WeaponDef): void {
+    const sp = def.special;
+    if (sp?.type === "healOnHit") {
+      this.player.hp = Math.min(this.player.maxHp, this.player.hp + (sp.value ?? 1));
+    }
+    if (sp?.type === "rampingAttackSpeed") {
+      this.rampSpeed = Math.min(sp.cap ?? 0.6, this.rampSpeed + (sp.perHit ?? 0.02));
+      this.rampTimer = 0.7;
+    }
+  }
+
+  /** 扇形扫击的视觉：以玩家为心、朝目标方向铺一段弧 */
+  private sweepFx(
+    px: number,
+    py: number,
+    ang: number,
+    arc: number,
+    radius: number,
+    def: WeaponDef,
+    crit: boolean,
+  ): void {
+    this.slashes.push({
+      x1: px,
+      y1: py,
+      x2: px + Math.cos(ang) * radius,
+      y2: py + Math.sin(ang) * radius,
+      life: 0.2,
+      maxLife: 0.2,
+      crit,
+      color: elementColor(def.element),
+      weight: 1.35,
+      arc,
+    });
   }
 
   /** 剑类出手：普通剑单劈、青霜剑暴击贯穿、三才剑三段 */

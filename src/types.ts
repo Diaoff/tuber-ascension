@@ -95,6 +95,8 @@ export interface Slash {
   color?: string;
   /** 线宽系数：重剑粗、快剑细 */
   weight?: number;
+  /** 扇形扫击弧度（有值时按以 x1,y1 为圆心、x2,y2 定半径的弧绘制） */
+  arc?: number;
 }
 
 /** 延迟结算的一击（三才剑的三段） */

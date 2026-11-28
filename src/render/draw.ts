@@ -711,6 +711,47 @@ function drawSwordArrays(ctx: CanvasRenderingContext2D, w: World): void {
 function drawSlashes(ctx: CanvasRenderingContext2D, w: World): void {
   for (const s of w.slashes) {
     const k = s.life / s.maxLife;
+    const stroke = s.crit ? "#ffd76a" : (s.color ?? "rgba(255,255,255,0.92)");
+
+    // 扇形扫击（狐尾鞭 / 石锁）：以玩家为心铺一段扇环 + 淡扇形底
+    if (s.arc) {
+      const ang = Math.atan2(s.y2 - s.y1, s.x2 - s.x1);
+      const rad = Math.hypot(s.x2 - s.x1, s.y2 - s.y1);
+      const a1 = ang - s.arc / 2;
+      const a2 = ang + s.arc / 2;
+
+      ctx.save();
+      ctx.globalAlpha = 0.13 * k;
+      ctx.fillStyle = stroke;
+      ctx.beginPath();
+      ctx.moveTo(s.x1, s.y1);
+      ctx.arc(s.x1, s.y1, rad, a1, a2);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.globalAlpha = k;
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = (3 + 6 * k) * (s.weight ?? 1);
+      ctx.lineCap = "round";
+      ctx.shadowColor = stroke;
+      ctx.shadowBlur = (s.crit ? 18 : 13) * k;
+      ctx.beginPath();
+      ctx.arc(s.x1, s.y1, rad * (0.9 + 0.1 * k), a1, a2);
+      ctx.stroke();
+
+      // 扇口两端的散点，强调「扫过去」的观感
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = stroke;
+      ctx.globalAlpha = 0.8 * k;
+      for (const a of [a1, a2]) {
+        ctx.beginPath();
+        ctx.arc(s.x1 + Math.cos(a) * rad, s.y1 + Math.sin(a) * rad, 3 + 2 * k, 0, TAU);
+        ctx.fill();
+      }
+      ctx.restore();
+      continue;
+    }
+
     const mx = (s.x1 + s.x2) / 2;
     const my = (s.y1 + s.y2) / 2;
     const nx = -(s.y2 - s.y1);
@@ -720,10 +761,9 @@ function drawSlashes(ctx: CanvasRenderingContext2D, w: World): void {
     const cx = mx + (nx / nl) * off;
     const cy = my + (ny / nl) * off;
 
-    const stroke = s.color ?? (s.crit ? "#ffd76a" : "rgba(255,255,255,0.92)");
     ctx.save();
     ctx.globalAlpha = k;
-    ctx.strokeStyle = s.crit ? "#ffd76a" : stroke;
+    ctx.strokeStyle = stroke;
     ctx.lineWidth = (2 + 5 * k) * (s.weight ?? 1);
     ctx.lineCap = "round";
     // 五行色带一层辉光，让不同法宝的斩光在混战里也能分开
