@@ -2867,7 +2867,14 @@ export class World {
 
   // ---------------------------------------------------------------- 命中
 
-  private applyHit(e: EnemyEntity, dmg: number, crit: boolean, element = ""): void {
+  /** quiet=true 时不当场冒飘字，交给调用方汇总（剑阵一次打几十只是同帧刷百条字） */
+  private applyHit(
+    e: EnemyEntity,
+    dmg: number,
+    crit: boolean,
+    element = "",
+    quiet = false,
+  ): number {
     // 镇纹：还在被上一击推着飞的妖物，多吃一份伤害
     const knockDmg = this.itemFlags.knockedDamageBonusPct ?? 0;
     if (knockDmg > 0 && Math.hypot(e.kx, e.ky) > 40) dmg *= 1 + knockDmg / 100;
@@ -2903,16 +2910,20 @@ export class World {
     e.kx += (dx / l) * kb;
     e.ky += (dy / l) * kb;
 
-    this.floaters.push({
-      x: e.x + rand(-6, 6),
-      y: e.y - e.r - 4,
-      vy: -34,
-      text: String(Math.round(dmg)),
-      color: crit ? "#ffd76a" : "#ffffff",
-      life: 0.72,
-      maxLife: 0.72,
-      size: crit ? 22 : 16,
-    });
+    if (!quiet) {
+      this.floaters.push({
+        x: e.x + rand(-6, 6),
+        y: e.y - e.r - 4,
+        vy: -34,
+        text: String(Math.round(dmg)),
+        color: crit ? "#ffd76a" : "#ffffff",
+        life: 0.72,
+        maxLife: 0.72,
+        size: crit ? 22 : 16,
+      });
+      // 同屏字太多会糊成一片，也拖绘制：只留最近 64 条
+      if (this.floaters.length > 64) this.floaters.splice(0, this.floaters.length - 64);
+    }
 
     // 紫霄：暴击即引雷，打到最近另一只（伤害六成，不递归）
     if (crit && this.hasRule("chain_thunder_on_crit")) this.thunderLink(e, dmg);
@@ -2921,6 +2932,7 @@ export class World {
     this.bus.emit("hit", { enemy: e, dmg, crit, element });
 
     if (e.hp <= 0) this.killEnemy(e);
+    return dmg;
   }
 
   private killEnemy(e: EnemyEntity): void {
@@ -4118,9 +4130,28 @@ export class World {
       if (a.timer <= 0 && a.done < a.ticks) {
         a.timer = a.interval;
         a.done += 1;
+        let sum = 0;
+        let hits = 0;
         for (const e of this.enemies) {
           if (e.hp <= 0) continue;
-          if (dist(e.x, e.y, a.x, a.y) < a.radius) this.applyHit(e, a.dmg, false, a.element);
+          if (dist(e.x, e.y, a.x, a.y) < a.radius) {
+            sum += this.applyHit(e, a.dmg, false, a.element, true);
+            hits += 1;
+          }
+        }
+        // 一段剑阵打几十只：结算照做，但只冒一条汇总字，省绘制也看得清总伤
+        if (hits > 0) {
+          this.floaters.push({
+            x: a.x + rand(-10, 10),
+            y: a.y - 10,
+            vy: -18,
+            text: `${Math.round(sum)}`,
+            color: "#d9c8ff",
+            life: 0.8,
+            maxLife: 0.8,
+            size: 24,
+          });
+          if (this.floaters.length > 64) this.floaters.splice(0, this.floaters.length - 64);
         }
         this.bursts.push({
           x: a.x,

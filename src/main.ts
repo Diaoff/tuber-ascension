@@ -1,7 +1,7 @@
 import { Input } from "./core/input";
 import { createLoop } from "./core/loop";
 import { setViewSize, VIEW_H, VIEW_W, World } from "./game/world";
-import { drawWorld } from "./render/draw";
+import { drawWorld, setLowFx } from "./render/draw";
 import { drawHud, setHudView } from "./render/hud";
 import { drawShop, hitTest } from "./render/shop-ui";
 import { drawInsight, hitInsight, hitInsightReroll } from "./render/insight-ui";
@@ -56,8 +56,11 @@ function clampView(v: number, lo: number, hi: number): number {
   return Math.max(lo, Math.min(hi, Math.round(v)));
 }
 
+/** 画布像素比上限：低画质自动降到 1，直接把填充率砍到四分之一 */
+let dprCap = 2;
+
 function resize(): void {
-  dpr = Math.min(2, window.devicePixelRatio || 1);
+  dpr = Math.min(dprCap, window.devicePixelRatio || 1);
   cssW = window.innerWidth;
   cssH = window.innerHeight;
   canvas.width = Math.round(cssW * dpr);
@@ -87,6 +90,44 @@ window.addEventListener("resize", resize);
 
 let time = 0;
 let pointer: { x: number; y: number } | null = null;
+
+/**
+ * 自适应画质：手机上剑阵一次清场百来只怪时，填充率一过载就会掉帧。
+ * 连续掉帧就降像素比 + 关掉辉光/渐变，缓过来两秒再升回去，避免来回抖。
+ */
+let lastFrameAt = 0;
+let emaFrame = 16.7;
+let lowQ = false;
+let calmFrames = 0;
+
+function watchFrame(): void {
+  const now = performance.now();
+  if (lastFrameAt > 0) emaFrame = emaFrame * 0.85 + (now - lastFrameAt) * 0.15;
+  lastFrameAt = now;
+  if (!lowQ) {
+    if (emaFrame > 24) {
+      lowQ = true;
+      calmFrames = 0;
+      setLowFx(true);
+      dprCap = 1;
+      resize();
+    }
+    return;
+  }
+  // 回弹门槛压得比降档低，防止降了又升、升了又降地闪
+  if (emaFrame < 15) {
+    calmFrames += 1;
+    if (calmFrames > 120) {
+      lowQ = false;
+      calmFrames = 0;
+      dprCap = 2;
+      setLowFx(false);
+      resize();
+    }
+  } else {
+    calmFrames = 0;
+  }
+}
 
 function toLogical(e: PointerEvent): { x: number; y: number } {
   return {
@@ -120,6 +161,7 @@ createLoop(
     if (!portrait && !codexView().open) world.update(dt, input.dir());
   },
   () => {
+    watchFrame();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.fillStyle = "#0f1216";
     ctx.fillRect(0, 0, cssW, cssH);

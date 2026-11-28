@@ -17,6 +17,15 @@ const C = {
   jade: "#59c2a8",
 };
 
+/**
+ * 低画质开关：手机端在剑阵清场这类瞬间顶不住时由主循环自动打开。
+ * 关掉的是「每帧重建渐变 / 阴影模糊」这类最贵的修饰，玩法表现不动。
+ */
+let lowFx = false;
+export function setLowFx(v: boolean): void {
+  lowFx = v;
+}
+
 export function drawWorld(
   ctx: CanvasRenderingContext2D,
   w: World,
@@ -55,10 +64,15 @@ export function drawWorld(
 function drawBackground(ctx: CanvasRenderingContext2D, w: World): void {
   const cx = w.cam.x + VIEW_W / 2;
   const cy = w.cam.y + VIEW_H / 2;
-  const g = ctx.createRadialGradient(cx, cy, 60, cx, cy, 900);
-  g.addColorStop(0, "#1a2229");
-  g.addColorStop(1, C.bgEdge);
-  ctx.fillStyle = g;
+  if (lowFx) {
+    // 低画质：满屏径向渐变每帧重建太贵，直接铺纯色
+    ctx.fillStyle = "#161d22";
+  } else {
+    const g = ctx.createRadialGradient(cx, cy, 60, cx, cy, 900);
+    g.addColorStop(0, "#1a2229");
+    g.addColorStop(1, C.bgEdge);
+    ctx.fillStyle = g;
+  }
   ctx.fillRect(w.cam.x - 2, w.cam.y - 2, VIEW_W + 4, VIEW_H + 4);
 
   // 网格跟着相机走：只画视野里能看见的那几十条
@@ -848,7 +862,105 @@ function enemyPalette(e: EnemyEntity): { body: string; dark: string } {
   return { body: "#e08a4b", dark: "#c06a30" };
 }
 
+/** 敌身贴图缓存：同一种妖形状是固定的，每帧重复走几十条路径纯属浪费填充率 */
+const enemySprites = new Map<string, { img: HTMLCanvasElement; half: number }>();
+
+function enemySprite(e: EnemyEntity): { img: HTMLCanvasElement; half: number } | null {
+  const key = `${e.def.id}|${Math.round(e.r * 2)}`;
+  const hit = enemySprites.get(key);
+  if (hit) return hit;
+  // 贴图覆盖半个边长：妖身最宽的触须约 1.7r，再留一圈余量
+  // 鬼火星光晕本就大一圈，单给它更宽的边
+  const reach = e.def.id === "ghost_fire" ? 2.3 : 1.75;
+  const half = Math.ceil(e.r * 1.18 * reach) + 8;
+  const S = 1.5; // 烘焙倍率：比屏幕尺寸密一点就够，太大反而拖慢缩放采样
+  const cv = document.createElement("canvas");
+  cv.width = half * 2 * S;
+  cv.height = half * 2 * S;
+  const c = cv.getContext("2d");
+  if (!c) return null;
+  c.scale(S, S);
+  const fake = {
+    ...e,
+    x: half,
+    y: half,
+    flash: 0,
+    wobble: 0,
+    spawnT: 1,
+    windup: 0,
+    stunT: 0,
+    dotDps: 0,
+  } as EnemyEntity;
+  drawEnemyBody(c, fake, 0);
+  const rec = { img: cv, half };
+  enemySprites.set(key, rec);
+  return rec;
+}
+
 function drawEnemy(
+  ctx: CanvasRenderingContext2D,
+  e: EnemyEntity,
+  time: number,
+): void {
+  if (e.boss) {
+    drawBoss(ctx, e, time);
+    return;
+  }
+
+  drawEnemyStatus(ctx, e, time);
+
+  const spr = enemySprite(e);
+  if (!spr) {
+    drawEnemyBody(ctx, e, time);
+    return;
+  }
+
+  // 常见路径：整只妖只做位移 + 缩放，不再逐条画路径和渐变
+  const k = Math.min(1, e.spawnT / 0.3);
+  const spawn = 0.55 + 0.45 * easeOut(k);
+  const squash = 1 + Math.sin(e.wobble) * 0.06;
+  // 地面阴影单独画：贴图里画不进（低画质时也直接省掉）
+  if (!lowFx) {
+    ctx.save();
+    ctx.globalAlpha = 0.28;
+    ctx.fillStyle = "#000";
+    ctx.beginPath();
+    ctx.ellipse(e.x, e.y + e.r * spawn * 0.92, e.r * spawn * 1.02, e.r * spawn * 0.42, 0, 0, TAU);
+    ctx.fill();
+    ctx.restore();
+  }
+  ctx.save();
+  ctx.translate(e.x, e.y);
+  ctx.scale(spawn, spawn * squash);
+  ctx.drawImage(spr.img, -spr.half, -spr.half, spr.half * 2, spr.half * 2);
+  ctx.restore();
+
+  // 受击闪白：贴图颜色写死了，用一层叠加椭圆代替
+  if (e.flash > 0) {
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, e.flash / 0.15) * 0.7;
+    ctx.fillStyle = "#fff3d0";
+    ctx.beginPath();
+    ctx.ellipse(e.x, e.y, e.r * spawn, e.r * spawn * 0.92, 0, 0, TAU);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // 自爆妖蓄力时身上那圈闪红是动画，贴图会冻住，这里补一层
+  if (e.def.behavior === "exploder" && e.windup > 0) {
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, e.windup * 3) * (0.7 + 0.3 * Math.sin(time * 40));
+    ctx.strokeStyle = "rgba(255,120,90,0.9)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(e.x, e.y, e.r * (1.12 + 0.1 * Math.sin(time * 24)), 0, TAU);
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
+/** 状态层：定身 / 真伤 / 预警，每只妖都要实时动的部分，不进贴图 */
+function drawEnemyStatus(
   ctx: CanvasRenderingContext2D,
   e: EnemyEntity,
   time: number,
@@ -925,7 +1037,14 @@ function drawEnemy(
     ctx.stroke();
     ctx.restore();
   }
+}
 
+/** 敌身本体：形状固定，只在烘焙贴图时跑一次 */
+function drawEnemyBody(
+  ctx: CanvasRenderingContext2D,
+  e: EnemyEntity,
+  time: number,
+): void {
   const k = Math.min(1, e.spawnT / 0.3);
   const scale = 0.55 + 0.45 * easeOut(k);
   const squash = 1 + Math.sin(e.wobble) * 0.06;
@@ -935,11 +1054,6 @@ function drawEnemy(
   ctx.translate(e.x, e.y);
   ctx.scale(1.15, 1.15);
 
-  // 地面阴影
-  ctx.fillStyle = "rgba(0,0,0,0.28)";
-  ctx.beginPath();
-  ctx.ellipse(0, r * 0.92, r * 1.02, r * 0.42, 0, 0, TAU);
-  ctx.fill();
 
   if (e.def.id === "ghost_fire") {
     // 鬼火：半透明发光球，飘在半空
@@ -1167,7 +1281,6 @@ function drawSlashes(ctx: CanvasRenderingContext2D, w: World): void {
       ctx.lineCap = "butt";
       ctx.globalCompositeOperation = "lighter";
       ctx.strokeStyle = stroke;
-      ctx.filter = "blur(3px)";
 
       for (const [w, a] of [
         [1.0, 0.2],
@@ -1181,7 +1294,6 @@ function drawSlashes(ctx: CanvasRenderingContext2D, w: World): void {
         ctx.stroke();
       }
 
-      ctx.filter = "none";
       ctx.globalAlpha = 0.55 * k;
       ctx.strokeStyle = stroke;
       ctx.lineWidth = bw * 0.26;
@@ -1236,16 +1348,24 @@ function drawSlashes(ctx: CanvasRenderingContext2D, w: World): void {
 
       ctx.globalAlpha = k;
       ctx.strokeStyle = stroke;
+      // 辉光用「一条宽淡线垫底」代替 shadowBlur：手机上 shadowBlur 每道要重绘一遍模糊层
+      if (!lowFx) {
+        ctx.globalAlpha = 0.2 * k;
+        ctx.strokeStyle = s.crit ? "#ffd76a" : stroke;
+        ctx.lineWidth = (9 + 15 * k) * (s.weight ?? 1) * tierScale;
+        ctx.beginPath();
+        ctx.arc(s.x1, s.y1, rad * (0.9 + 0.1 * k), a1, a2);
+        ctx.stroke();
+        ctx.globalAlpha = k;
+        ctx.strokeStyle = stroke;
+      }
       ctx.lineWidth = (3 + 6 * k) * (s.weight ?? 1) * tierScale;
       ctx.lineCap = "round";
-      ctx.shadowColor = stroke;
-      ctx.shadowBlur = (s.crit ? 18 : 13) * k;
       ctx.beginPath();
       ctx.arc(s.x1, s.y1, rad * (0.9 + 0.1 * k), a1, a2);
       ctx.stroke();
 
       // 扇口两端的散点，强调「扫过去」的观感
-      ctx.shadowBlur = 0;
       ctx.fillStyle = stroke;
       ctx.globalAlpha = 0.8 * k;
       for (const a of [a1, a2]) {
@@ -1284,17 +1404,26 @@ function drawSlashes(ctx: CanvasRenderingContext2D, w: World): void {
     ctx.save();
     ctx.globalAlpha = k;
     ctx.strokeStyle = stroke;
+    // 五行色带一层辉光，让不同法宝的斩光在混战里也能分开（低画质时省掉）
+    if (!lowFx) {
+      ctx.globalAlpha = 0.18 * k;
+      ctx.strokeStyle = s.crit ? "#ffd76a" : stroke;
+      ctx.lineWidth = (7 + 14 * k) * (s.weight ?? 1) * tierScale;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(s.x1, s.y1);
+      ctx.quadraticCurveTo(cx, cy, s.x2, s.y2);
+      ctx.stroke();
+      ctx.globalAlpha = k;
+      ctx.strokeStyle = stroke;
+    }
     ctx.lineWidth = (2 + 5 * k) * (s.weight ?? 1) * tierScale;
     ctx.lineCap = "round";
-    // 五行色带一层辉光，让不同法宝的斩光在混战里也能分开
-    ctx.shadowColor = s.crit ? "#ffd76a" : stroke;
-    ctx.shadowBlur = (s.crit ? 16 : 9) * k;
     ctx.beginPath();
     ctx.moveTo(s.x1, s.y1);
     ctx.quadraticCurveTo(cx, cy, s.x2, s.y2);
     ctx.stroke();
 
-    ctx.shadowBlur = 0;
     ctx.fillStyle = s.crit ? "#ffe9b0" : stroke;
     ctx.globalAlpha = 0.95 * k;
     ctx.beginPath();
@@ -1704,17 +1833,32 @@ function drawPlayer(
   ctx.restore();
 }
 
+const fontCache = new Map<number, string>();
+
+function floaterFont(size: number): string {
+  let f = fontCache.get(size);
+  if (!f) {
+    f = `bold ${size}px ${FONT}`;
+    fontCache.set(size, f);
+  }
+  return f;
+}
+
 function drawFloaters(ctx: CanvasRenderingContext2D, w: World): void {
+  // 字一多就不描黑边：既看不清，描边还要把每条字画两遍
+  const outline = w.floaters.length <= 14 && !lowFx;
   for (const f of w.floaters) {
     const k = f.life / f.maxLife;
     ctx.save();
     ctx.globalAlpha = Math.min(1, k * 1.6);
-    ctx.font = `bold ${f.size}px ${FONT}`;
+    ctx.font = floaterFont(f.size);
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = "rgba(0,0,0,0.55)";
-    ctx.strokeText(f.text, f.x, f.y);
+    if (outline) {
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = "rgba(0,0,0,0.55)";
+      ctx.strokeText(f.text, f.x, f.y);
+    }
     ctx.fillStyle = f.color;
     ctx.fillText(f.text, f.x, f.y);
     ctx.restore();
