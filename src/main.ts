@@ -1,6 +1,6 @@
 import { Input } from "./core/input";
 import { createLoop } from "./core/loop";
-import { VIEW_H, VIEW_W, World } from "./game/world";
+import { setViewSize, VIEW_H, VIEW_W, World } from "./game/world";
 import { drawWorld } from "./render/draw";
 import { drawHud } from "./render/hud";
 import { drawShop, hitTest } from "./render/shop-ui";
@@ -33,16 +33,33 @@ let scale = 1;
 let offX = 0;
 let offY = 0;
 
+/** 竖屏（手机立着拿）：不重排 HUD，直接暂停并提示旋转 */
+let portrait = false;
+
+function clampView(v: number, lo: number, hi: number): number {
+  return Math.max(lo, Math.min(hi, Math.round(v)));
+}
+
 function resize(): void {
   dpr = Math.min(2, window.devicePixelRatio || 1);
   cssW = window.innerWidth;
   cssH = window.innerHeight;
   canvas.width = Math.round(cssW * dpr);
   canvas.height = Math.round(cssH * dpr);
-  // canvas 只负责视野那一块，世界比视野大，平移交给 drawWorld 里的相机
-  scale = Math.min(cssW / VIEW_W, cssH / VIEW_H);
+
+  portrait = cssH > cssW * 1.05;
+  // 先按「不裁」求比例，再把这个比例下多出来的空间变成多出来的视野：
+  // 16:9 屏逻辑就是 1280×720，21:9 屏横向多看两百多像素，而不是留黑边。
+  scale = Math.min(cssW / 1280, cssH / 720);
+  if (portrait) {
+    // 竖屏时视野必须回落到 16:9，否则 VIEW_H 会超过世界高度，相机 clamp 会反向
+    setViewSize(1280, 720);
+  } else {
+    setViewSize(clampView(cssW / scale, 1280, 1600), clampView(cssH / scale, 720, 1000));
+  }
   offX = (cssW - VIEW_W * scale) / 2;
   offY = (cssH - VIEW_H * scale) / 2;
+  document.body.classList.toggle("portrait", portrait);
 }
 
 resize();
@@ -79,7 +96,8 @@ function drawStick(): void {
 createLoop(
   (dt) => {
     time += dt;
-    world.update(dt, input.dir());
+    // 竖屏时停摆：世界继续跑只会让玩家回来时发现自己已经死了
+    if (!portrait) world.update(dt, input.dir());
   },
   () => {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -101,6 +119,14 @@ createLoop(
     if (world.phase === "wave" || world.phase === "dead" || world.phase === "win") drawStick();
   },
 );
+
+// 调试入口：测试脚本用它核对逻辑视口
+declare global {
+  interface Window {
+    __view: () => { w: number; h: number; scale: number; offX: number; offY: number; portrait: boolean };
+  }
+}
+window.__view = () => ({ w: VIEW_W, h: VIEW_H, scale, offX, offY, portrait });
 
 function restart(): void {
   world.reset();

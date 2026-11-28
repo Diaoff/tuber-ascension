@@ -51,8 +51,15 @@ import type {
 } from "../types";
 
 /** 视野尺寸：canvas 逻辑分辨率，相机只会显示这一块 */
-export const VIEW_W = 1280;
-export const VIEW_H = 720;
+/** 逻辑视口：横屏时宽度会跟着窗口延伸（见 main.ts 的 resize），高度不超 1000 */
+export let VIEW_W = 1280;
+export let VIEW_H = 720;
+
+/** 由 main.ts 在 resize 时调用：只改视野大小，不改画布像素 */
+export function setViewSize(w: number, h: number): void {
+  VIEW_W = w;
+  VIEW_H = h;
+}
 /** 世界尺寸：比视野大一号，相机跟随玩家，远处也还有地方可跑 */
 export const WORLD_W = 2400;
 export const WORLD_H = 1350;

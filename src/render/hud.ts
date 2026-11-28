@@ -5,6 +5,12 @@ import type { World } from "../game/world";
 
 const FONT = '"PingFang SC","Noto Sans SC","Hiragino Sans GB",sans-serif';
 
+/** 触屏设备：开局提示别再教玩家按 WASD，手机上根本没有键盘 */
+const TOUCH_ONLY =
+  typeof window !== "undefined" &&
+  typeof window.matchMedia === "function" &&
+  window.matchMedia("(pointer: coarse)").matches;
+
 function roundRect(
   ctx: CanvasRenderingContext2D,
   x: number,
@@ -228,7 +234,8 @@ function drawHint(ctx: CanvasRenderingContext2D, w: World, time: number): void {
   ctx.textBaseline = "middle";
   ctx.font = `500 14px ${FONT}`;
   ctx.fillStyle = "#e8e2d6";
-  ctx.fillText("WASD / 方向键 移动　·　触屏拖动　·　法宝自动索敌", VIEW_W / 2, VIEW_H - 58);
+  const tip = TOUCH_ONLY ? "拖动屏幕移动　·　法宝自动索敌" : "WASD / 方向键 移动　·　触屏拖动　·　法宝自动索敌";
+  ctx.fillText(tip, VIEW_W / 2, VIEW_H - 58);
   ctx.globalAlpha = 1;
 }
 

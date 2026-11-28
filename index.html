@@ -23,10 +23,65 @@
         height: 100%;
         touch-action: none;
       }
+      /* 竖屏提示：HUD 不重排，只让玩家转个方向 */
+      #rotate {
+        display: none;
+        position: fixed;
+        inset: 0;
+        z-index: 99;
+        align-items: center;
+        justify-content: center;
+        flex-direction: column;
+        gap: 14px;
+        color: #e8e2d6;
+        font-family: "PingFang SC", "Noto Sans SC", "Hiragino Sans GB", sans-serif;
+        background: radial-gradient(circle at 50% 40%, #1a2230 0%, #0f1216 70%);
+      }
+      body.portrait #rotate {
+        display: flex;
+      }
+      #rotate .phone {
+        width: 44px;
+        height: 76px;
+        border: 2px solid rgba(232, 226, 214, 0.55);
+        border-radius: 8px;
+        animation: turn 2.4s ease-in-out infinite;
+      }
+      @keyframes turn {
+        0%,
+        22% {
+          transform: rotate(0deg);
+        }
+        60%,
+        100% {
+          transform: rotate(90deg);
+        }
+      }
+      #rotate .title {
+        font-size: 20px;
+        font-weight: 600;
+        letter-spacing: 2px;
+        color: #e8c877;
+      }
+      #rotate .sub {
+        font-size: 13px;
+        opacity: 0.55;
+      }
+      #rotate .sub2 {
+        font-size: 12px;
+        opacity: 0.32;
+        margin-top: 6px;
+      }
     </style>
   </head>
   <body>
     <canvas id="game"></canvas>
+    <div id="rotate">
+      <div class="phone"></div>
+      <div class="title">请横屏游玩</div>
+      <div class="sub">本作按 16:9 横屏设计，转一下手机即可继续</div>
+      <div class="sub2">已暂停，转回来接着打</div>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

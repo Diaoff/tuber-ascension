@@ -27,31 +27,37 @@ const run = (fn, arg) => page.evaluate(fn, arg);
 
 // 世界尺寸与相机边界
 const size = await run(async () => {
-  const { WORLD_W, WORLD_H, VIEW_W, VIEW_H } = await import("/src/game/world.ts");
+  const { WORLD_W, WORLD_H } = await import("/src/game/world.ts");
   const w = window.__world;
-  return { WORLD_W, WORLD_H, VIEW_W, VIEW_H, cam: { ...w.cam } };
+  // 视口不再是固定 1280×720（横屏会延伸），问 main.ts 要真实值
+  const v = window.__view();
+  return { WORLD_W, WORLD_H, VIEW_W: v.w, VIEW_H: v.h, cam: { ...w.cam } };
 });
 check(
-  "世界 2400×1350，视野 1280×720",
-  size.WORLD_W === 2400 && size.WORLD_H === 1350 && size.VIEW_W === 1280 && size.VIEW_H === 720,
+  "世界 2400×1350，视野至少 1280×720",
+  size.WORLD_W === 2400 && size.WORLD_H === 1350 && size.VIEW_W >= 1280 && size.VIEW_H >= 720,
   JSON.stringify(size),
 );
 
 // 相机跟随：把玩家挪到世界的右下角，相机应贴到最大偏移
 const cam = await run(() => {
   const w = window.__world;
+  const v = window.__view();
   w.startRun("tulingzi");
   w.startWave(8);
   w.enemies = [];
   w.player.x = 2390;
   w.player.y = 1340;
   w.updateCamera(10); // 一大步，直接到位
-  return { cam: { x: Math.round(w.cam.x), y: Math.round(w.cam.y) } };
+  return {
+    cam: { x: Math.round(w.cam.x), y: Math.round(w.cam.y) },
+    want: { x: 2400 - v.w, y: 1350 - v.h },
+  };
 });
 check(
-  "玩家到右下角时相机夹在 (1120, 630)",
-  cam.cam.x === 1120 && cam.cam.y === 630,
-  JSON.stringify(cam),
+  `玩家到右下角时相机夹在 (${cam.want.x}, ${cam.want.y})`,
+  cam.cam.x === cam.want.x && cam.cam.y === cam.want.y,
+  JSON.stringify(cam.cam),
 );
 
 // 生成环距：连刷 40 只，全部落在玩家 380 以外

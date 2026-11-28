@@ -4,11 +4,9 @@ import { chromium } from "playwright";
 const URL = process.argv[2] || "http://localhost:5174/";
 const VW = 1440;
 const VH = 900;
-const SCALE = Math.min(VW / 1280, VH / 720);
-const OFFX = (VW - 1280 * SCALE) / 2;
-const OFFY = (VH - 720 * SCALE) / 2;
-
-const toScreen = (x, y) => ({ x: x * SCALE + OFFX, y: y * SCALE + OFFY });
+// 逻辑视口不再是固定 1280×720（超宽屏会延伸），点击坐标必须按真实 scale/off 换算
+let view = { scale: 1, offX: 0, offY: 0 };
+const toScreen = (x, y) => ({ x: x * view.scale + view.offX, y: y * view.scale + view.offY });
 
 const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: VW, height: VH } });
@@ -17,6 +15,7 @@ page.on("pageerror", (e) => errs.push("PAGEERR " + e.message));
 
 await page.goto(URL, { waitUntil: "load" });
 await page.waitForFunction(() => !!window.__world, { timeout: 20000 }).catch(() => {});
+view = await page.evaluate(() => window.__view());
 await page.waitForTimeout(2000);
 await page.evaluate(() => window.__world.startRun("tulingzi"));
 await page.evaluate(() => {
