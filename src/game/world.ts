@@ -23,6 +23,7 @@ import {
   TALENTS,
   buyTalent as buyMetaTalent,
   loadMeta,
+  markSeen,
   runReward,
   saveMeta,
   talentLevel,
@@ -363,6 +364,8 @@ export class World {
     }
     this.charDef = def;
     this.characterId = def.id;
+    this.noteCodex("chars", def.id);
+    if (def.startWeapon) this.noteCodex("weapons", def.startWeapon);
     this.allowedClasses = parseRuleClasses(def.rules);
     this.reset(true);
     return true;
@@ -565,6 +568,7 @@ export class World {
    */
   applyItem(def: ItemDef): void {
     this.heldItems.push({ def });
+    this.noteCodex("items", def.id);
     const statKeys = new Set<string>([
       ...Object.keys(BALANCE.player as Record<string, number>),
       "maxHpPct",
@@ -1041,6 +1045,8 @@ export class World {
       this.insightOptions.push(pool.get(picked)!);
       pool.delete(picked);
     }
+    // 图鉴：抽到就算「遇见」，四张一起录
+    for (const o of this.insightOptions) this.noteCodex("insights", o.id);
   }
 
   /** 本轮悟道的最低档位（稀有度保底） */
@@ -1153,7 +1159,10 @@ export class World {
         );
         return "slots";
       }
-      if (good.weapon) this.weapons.push(this.makeWeapon(good.weapon, 0.3));
+      if (good.weapon) {
+        this.weapons.push(this.makeWeapon(good.weapon, 0.3));
+        this.noteCodex("weapons", good.id);
+      }
     } else if (good.item) {
       // 道纹 / 配饰：买定离手。属性、链接规则、回调一次性挂上
       this.applyItem(good.item);
@@ -1360,6 +1369,11 @@ export class World {
     this.recomputeStats();
     this.setTip(`还愿 · 送了 ${d.name}，花 ${cost} 灵石`);
     return true;
+  }
+
+  /** 图鉴见闻：新记一条就顺手存盘（存档很小，不值得攒批） */
+  private noteCodex(kind: "weapons" | "items" | "enemies" | "insights" | "chars", id: string): void {
+    if (markSeen(this.meta, kind, id)) saveMeta(this.meta);
   }
 
   private setTip(text: string): void {
@@ -1572,6 +1586,7 @@ export class World {
   /** 在指定坐标生成一只敌人。gen=1 表示分裂出的小体，hpScale 压低血量与体型。 */
   private spawnAt(id: string, x: number, y: number, gen = 0, hpScale = 1): void {
     const def = enemyById(id);
+    this.noteCodex("enemies", id);
     const grow = Math.pow(1 + BALANCE.enemy.hpGrowthPerWave, this.wave - 1);
     const hp = BALANCE.enemy.hpBase * def.hpMul * grow * hpScale * this.diffHpMul();
 

@@ -122,6 +122,16 @@ export function hitTalent(x: number, y: number): string | null {
 }
 
 /** 返回全局道体序号（不是页内序号） */
+/** 标题页左上角的「图鉴」按钮 */
+export function codexButtonRect(): { x: number; y: number; w: number; h: number } {
+  return { x: 28, y: 78, w: 118, h: 32 };
+}
+
+export function hitCodexButton(x: number, y: number): boolean {
+  const r = codexButtonRect();
+  return x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
+}
+
 export function hitTitle(x: number, y: number): number | null {
   const rects = titleRects();
   for (let i = 0; i < rects.length; i++) {
@@ -594,6 +604,22 @@ export function drawTitle(
   ctx.fillStyle = "rgba(214,206,190,0.62)";
   const dsel = DIFFICULTIES[w.difficulty] ?? DIFFICULTIES[0];
   ctx.fillText(`择一道体，入此劫　·　${dsel.name}（敌人 ${Math.round(dsel.enemyHp * 100)}% 血、道行 ×${dsel.reward}）`, 640, 172);
+
+  // 图鉴入口：标题页左上角
+  {
+    const r = codexButtonRect();
+    const on = pointer ? hitCodexButton(pointer.x, pointer.y) : false;
+    ctx.fillStyle = on ? "rgba(200,162,74,0.18)" : "rgba(232,226,214,0.05)";
+    roundRect(ctx, r.x, r.y, r.w, r.h, 6);
+    ctx.fill();
+    ctx.strokeStyle = on ? "rgba(200,162,74,0.75)" : "rgba(232,226,214,0.16)";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.textAlign = "center";
+    ctx.font = `600 13px ${FONT}`;
+    ctx.fillStyle = on ? "#e8c877" : "rgba(232,226,214,0.62)";
+    ctx.fillText("图 鉴 · C", r.x + r.w / 2, r.y + r.h / 2);
+  }
 
   const rects = titleRects();
   let hot = -1;

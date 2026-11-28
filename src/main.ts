@@ -6,8 +6,22 @@ import { drawHud, setHudView } from "./render/hud";
 import { drawShop, hitTest } from "./render/shop-ui";
 import { drawInsight, hitInsight, hitInsightReroll } from "./render/insight-ui";
 import {
+  closeCodex,
+  codexTurn,
+  codexView,
+  drawCodex,
+  hitCodex,
+  openCodex,
+  setCodexDetail,
+  setCodexMode,
+  setCodexTab,
+  setCodexTier,
+} from "./render/codex-ui";
+import { CODEX_TABS } from "./game/codex";
+import {
   drawTitle,
   hitPageArrow,
+  hitCodexButton,
   hitDifficulty,
   hitTalent,
   hitTitle,
@@ -103,7 +117,7 @@ createLoop(
   (dt) => {
     time += dt;
     // 竖屏时停摆：世界继续跑只会让玩家回来时发现自己已经死了
-    if (!portrait) world.update(dt, input.dir());
+    if (!portrait && !codexView().open) world.update(dt, input.dir());
   },
   () => {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -127,6 +141,12 @@ createLoop(
     }
 
     if (world.phase === "wave" || world.phase === "dead" || world.phase === "win") drawStick();
+
+    // 图鉴是模态层：盖在 HUD / 坊市 / 标题之上，打开时世界停摆
+    if (codexView().open) {
+      ctx.setTransform(dpr * scale, 0, 0, dpr * scale, dpr * offX, dpr * offY);
+      drawCodex(ctx, world, time, pointer);
+    }
   },
 );
 
@@ -150,6 +170,10 @@ window.__view = () => ({ w: VIEW_W, h: VIEW_H, scale, offX, offY, portrait, hudK
 // 调试入口：触屏摇杆测试用它读归一化方向和摇杆视觉，不用猜
 window.__input = () => input.dir();
 window.__stick = () => ({ ...input.stickVisual });
+// 图鉴：测试脚本读面板状态，也能直接开到某一册
+(window as unknown as { __codex: unknown }).__codex = () => ({ ...codexView() });
+(window as unknown as { __openCodex: unknown }).__openCodex = (tab?: "weapons" | "items" | "enemies" | "insights" | "chars") =>
+  openCodex(tab);
 
 function restart(): void {
   world.reset();
@@ -157,6 +181,31 @@ function restart(): void {
 }
 
 window.addEventListener("keydown", (e) => {
+  // 图鉴打开时先吃掉所有键
+  if (codexView().open) {
+    const k = e.key.toLowerCase();
+    if (k === "escape" || k === "c") {
+      if (codexView().detail) setCodexDetail(null);
+      else closeCodex();
+    } else if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+      codexTurn(world.meta, e.key === "ArrowLeft" ? -1 : 1);
+    } else if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+      const i = CODEX_TABS.findIndex((t) => t.kind === codexView().tab);
+      const n = (i + (e.key === "ArrowUp" ? -1 : 1) + CODEX_TABS.length) % CODEX_TABS.length;
+      setCodexTab(CODEX_TABS[n]!.kind);
+    } else if (/^[0-5]$/.test(e.key)) {
+      setCodexTier(Number(e.key));
+    } else if (k === "s") {
+      setCodexMode(codexView().mode === "all" ? "seen" : "all");
+    }
+    e.preventDefault();
+    return;
+  }
+  // C 随时开图鉴（标题 / 坊市 / 战斗都能开，开着时世界停摆）
+  if (e.key.toLowerCase() === "c") {
+    openCodex();
+    return;
+  }
   if (e.key.toLowerCase() === "r" && (world.phase === "dead" || world.phase === "win")) {
     restart();
   }
@@ -186,8 +235,27 @@ canvas.addEventListener("pointerleave", () => {
 });
 
 canvas.addEventListener("pointerdown", (e) => {
+  if (codexView().open) {
+    const p = toLogical(e);
+    const hit = hitCodex(world.meta, p.x, p.y);
+    if (!hit) return;
+    if (hit.type === "tab") setCodexTab(hit.kind);
+    else if (hit.type === "tier") setCodexTier(hit.tier);
+    else if (hit.type === "mode") setCodexMode(hit.mode);
+    else if (hit.type === "card") setCodexDetail(hit.id);
+    else if (hit.type === "turn") codexTurn(world.meta, hit.delta);
+    else if (hit.type === "close" || hit.type === "detailClose") {
+      if (codexView().detail) setCodexDetail(null);
+      else closeCodex();
+    }
+    return;
+  }
   if (world.phase === "title") {
     const p = toLogical(e);
+    if (hitCodexButton(p.x, p.y)) {
+      openCodex();
+      return;
+    }
     const diff = hitDifficulty(p.x, p.y);
     if (diff !== null) {
       world.setDifficulty(diff);

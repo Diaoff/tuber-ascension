@@ -5,6 +5,17 @@
  * 所以 `tools/sim.mjs` 跑的是"从未转世"的裸道体，不会因为历史存档影响平衡结论。
  */
 
+/** 图鉴的「已识」记录：见过 / 买过 / 杀过 / 选过，才在图鉴里显出名字 */
+export interface CodexSeen {
+  weapons: string[];
+  items: string[];
+  enemies: string[];
+  insights: string[];
+  chars: string[];
+}
+
+export type CodexKind = keyof CodexSeen;
+
 export interface MetaState {
   /** 跨局累计的道行，转世天赋的货币 */
   daohen: number;
@@ -16,12 +27,18 @@ export interface MetaState {
   talents: Record<string, number>;
   /** 打过的最高劫数（0..5） */
   maxDiff: number;
+  /** 图鉴见闻 */
+  seen: CodexSeen;
 }
 
 const KEY = "lingshu.meta.v1";
 
+function blankSeen(): CodexSeen {
+  return { weapons: [], items: [], enemies: [], insights: [], chars: [] };
+}
+
 function blank(): MetaState {
-  return { daohen: 0, runs: 0, wins: 0, best: 0, talents: {}, maxDiff: 0 };
+  return { daohen: 0, runs: 0, wins: 0, best: 0, talents: {}, maxDiff: 0, seen: blankSeen() };
 }
 
 let fallback = blank();
@@ -36,7 +53,7 @@ function hasStorage(): boolean {
 
 export function loadMeta(): MetaState {
   if (!hasStorage()) {
-    return { ...fallback, talents: { ...fallback.talents } };
+    return { ...fallback, talents: { ...fallback.talents }, seen: { ...fallback.seen } };
   }
   try {
     const raw = localStorage.getItem(KEY);
@@ -49,6 +66,13 @@ export function loadMeta(): MetaState {
       best: Math.max(0, Math.floor(p.best ?? 0)),
       talents: { ...(p.talents ?? {}) },
       maxDiff: Math.max(0, Math.min(5, Math.floor(p.maxDiff ?? 0))),
+      seen: {
+        weapons: [...(p.seen?.weapons ?? [])],
+        items: [...(p.seen?.items ?? [])],
+        enemies: [...(p.seen?.enemies ?? [])],
+        insights: [...(p.seen?.insights ?? [])],
+        chars: [...(p.seen?.chars ?? [])],
+      },
     };
   } catch {
     return blank();
@@ -56,7 +80,7 @@ export function loadMeta(): MetaState {
 }
 
 export function saveMeta(m: MetaState): void {
-  fallback = { ...m, talents: { ...m.talents } };
+  fallback = { ...m, talents: { ...m.talents }, seen: { ...blankSeen(), ...m.seen } };
   if (!hasStorage()) return;
   try {
     localStorage.setItem(KEY, JSON.stringify(fallback));
@@ -124,4 +148,18 @@ export function buyTalent(m: MetaState, id: string): boolean {
 /** 一局结算的道行：击杀 + 劫数 × 10 + 通关 300 */
 export function runReward(kills: number, wave: number, win: boolean): number {
   return Math.floor(kills + wave * 10 + (win ? 300 : 0));
+}
+
+/** 记一条见闻；返回是否新记（false = 早就有，调用方不用再存盘） */
+export function markSeen(m: MetaState, kind: CodexKind, id: string): boolean {
+  if (!id) return false;
+  const list = m.seen[kind];
+  if (list.includes(id)) return false;
+  list.push(id);
+  return true;
+}
+
+/** 某一册已识条目数（去重后） */
+export function seenCount(m: MetaState, kind: CodexKind): number {
+  return new Set(m.seen[kind]).size;
 }
