@@ -1,6 +1,6 @@
 import type { EnemyDef, WeaponDef } from "./config";
 
-export type Phase = "wave" | "insight" | "shop" | "dead" | "win";
+export type Phase = "title" | "wave" | "insight" | "shop" | "dead" | "win";
 
 /** 悟道词条：每渡一劫免费三选一 */
 export interface InsightDef {

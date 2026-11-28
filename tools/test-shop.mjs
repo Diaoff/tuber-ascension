@@ -17,6 +17,7 @@ page.on("pageerror", (e) => errs.push("PAGEERR " + e.message));
 
 await page.goto(URL, { waitUntil: "load" });
 await page.waitForTimeout(2000);
+await page.evaluate(() => window.__world.startRun("tulingzi"));
 await page.evaluate(() => {
   const w = window.__world;
   w.material = 45;

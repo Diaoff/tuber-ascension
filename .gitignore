@@ -5,5 +5,4 @@ dist/
 *.log
 
 # 临时预览图（sips 压缩用于读图）
-docs/*-v[0-9]*.jpg
-docs/*-preview*.jpg
+docs/*.jpg

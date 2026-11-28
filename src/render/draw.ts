@@ -608,43 +608,64 @@ function drawPlayer(
   ctx.fill();
   ctx.globalAlpha = blink;
 
+  const isQing = w.characterId === "qingshuang";
+
   // 身体
-  const bodyCol = p.hurt > 0 ? "#ff8f76" : C.potato;
+  const bodyCol = p.hurt > 0 ? "#ff8f76" : isQing ? "#c8dce6" : C.potato;
   ctx.fillStyle = bodyCol;
   ctx.beginPath();
   ctx.ellipse(0, 0, 19, 17, 0, 0, TAU);
   ctx.fill();
 
   // 底部暗面
-  ctx.fillStyle = p.hurt > 0 ? "#e06a55" : C.potatoDark;
+  ctx.fillStyle = p.hurt > 0 ? "#e06a55" : isQing ? "#8fb4c8" : C.potatoDark;
   ctx.globalAlpha = blink * 0.55;
   ctx.beginPath();
   ctx.ellipse(0, 7, 16, 9, 0, 0, Math.PI);
   ctx.fill();
   ctx.globalAlpha = blink;
 
-  // 灵芽
-  const sway = Math.sin(time * 2.2) * 0.12;
-  ctx.strokeStyle = C.leaf;
-  ctx.lineWidth = 2.5;
-  ctx.beginPath();
-  ctx.moveTo(0, -16);
-  ctx.quadraticCurveTo(sway * 10, -24, sway * 6, -30);
-  ctx.stroke();
-
-  ctx.fillStyle = C.leaf;
-  for (const s of [-1, 1]) {
+  if (isQing) {
+    // 剑修背剑，代替灵薯的芽
+    const sway = Math.sin(time * 2.2) * 0.05;
+    ctx.save();
+    ctx.rotate(-0.5 + sway);
+    ctx.fillStyle = "rgba(240,252,255,0.95)";
     ctx.beginPath();
-    ctx.ellipse(
-      s * 7 + sway * 6,
-      -27,
-      7,
-      4,
-      s * 0.5 + sway * 0.4,
-      0,
-      TAU,
-    );
+    ctx.moveTo(0, -40);
+    ctx.lineTo(3.6, -22);
+    ctx.lineTo(1.7, 10);
+    ctx.lineTo(-1.7, 10);
+    ctx.lineTo(-3.6, -22);
+    ctx.closePath();
     ctx.fill();
+    ctx.fillStyle = "#c9a24a";
+    ctx.fillRect(-9, 8, 18, 3);
+    ctx.restore();
+  } else {
+    // 灵芽
+    const sway = Math.sin(time * 2.2) * 0.12;
+    ctx.strokeStyle = C.leaf;
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(0, -16);
+    ctx.quadraticCurveTo(sway * 10, -24, sway * 6, -30);
+    ctx.stroke();
+
+    ctx.fillStyle = C.leaf;
+    for (const s of [-1, 1]) {
+      ctx.beginPath();
+      ctx.ellipse(
+        s * 7 + sway * 6,
+        -27,
+        7,
+        4,
+        s * 0.5 + sway * 0.4,
+        0,
+        TAU,
+      );
+      ctx.fill();
+    }
   }
 
   // 眼睛（朝向移动方向）

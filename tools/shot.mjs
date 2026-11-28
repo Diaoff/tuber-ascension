@@ -26,8 +26,14 @@ page.on("console", (m) => {
 
 await page.goto(url, { waitUntil: "load" });
 
+// HMR 首次连接会推一次重载，等它落下再动世界状态
+await page.waitForTimeout(2600);
+if (process.env.TITLE !== "1") {
+  await page.evaluate((c) => window.__world.startRun(c), process.env.TITLE_CHAR || "tulingzi");
+}
+
 if (process.env.GIVE === "1") {
-  await page.waitForTimeout(300);
+  await page.waitForTimeout(200);
   await page.evaluate(async () => {
     const { WEAPONS } = await import("/src/config.ts");
     const w = window.__world;
@@ -53,6 +59,12 @@ if (process.env.SHOP === "1") {
     w.timeLeft = 0.01;
   });
   await page.waitForTimeout(700);
+  // 渡劫结束会先进悟道，取第一条再进坊市
+  await page.evaluate(() => {
+    const w = window.__world;
+    if (w.phase === "insight") w.chooseInsight(0);
+  });
+  await page.waitForTimeout(400);
 }
 if (forceWave) {
   // HMR 首次连接会推一次重载，必须等它落下再改世界状态

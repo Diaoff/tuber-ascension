@@ -1,13 +1,15 @@
 import {
   BALANCE,
   CHARACTER,
+  CHARACTERS,
   ENEMY_SPEED_SCALE,
   INSIGHTS,
   enemyById,
+  parseRuleClasses,
   waveByNum,
   weaponById,
 } from "../config";
-import type { InsightDef, WaveDef, WeaponDef } from "../config";
+import type { CharacterDef, InsightDef, WaveDef, WeaponDef } from "../config";
 import { clamp, dist, pickWeighted, rand, randInt } from "../core/util";
 import { createShop, fillShop, shopSlotCount } from "./shop";
 import type {
@@ -70,6 +72,11 @@ export class World {
 
   player!: Player;
   stats!: Record<string, number>;
+  /** 当前道体 */
+  characterId = "tulingzi";
+  private charDef: CharacterDef = CHARACTER;
+  /** 法宝类目限制（only_class:sword），null 为不限 */
+  allowedClasses: string[] | null = null;
   /** 悟道三选一候选 */
   insightOptions: InsightDef[] = [];
   private regenAcc = 0;
@@ -98,10 +105,21 @@ export class World {
   shake = 0;
 
   constructor() {
-    this.reset();
+    this.charDef = CHARACTER;
+    this.allowedClasses = parseRuleClasses(CHARACTER.rules);
+    this.reset(false);
   }
 
-  reset(): void {
+  /** 选定道体并开一局 */
+  startRun(id: string): void {
+    const def = CHARACTERS.find((c) => c.id === id) ?? CHARACTER;
+    this.charDef = def;
+    this.characterId = def.id;
+    this.allowedClasses = parseRuleClasses(def.rules);
+    this.reset(true);
+  }
+
+  reset(start = false): void {
     this.phase = "wave";
     this.wave = 0;
     this.timeLeft = 0;
@@ -142,10 +160,18 @@ export class World {
     this.recomputeStats();
     this.player.hp = this.stats.maxHp;
 
-    const startId = CHARACTER.startWeapon;
-    if (startId) this.weapons.push(this.makeWeapon(weaponById(startId), 0.25));
+    const startId = this.charDef.startWeapon;
+    if (start && startId) {
+      this.weapons.push(this.makeWeapon(weaponById(startId), 0.25));
+    }
 
-    this.startWave(1);
+    if (start) {
+      this.startWave(1);
+    } else {
+      // 未选道体：停在选角界面，不开始波次
+      this.phase = "title";
+      this.timeLeft = 0;
+    }
   }
 
   // ---------------------------------------------------------------- 属性
@@ -160,16 +186,18 @@ export class World {
     for (const [k, v] of Object.entries(this.bonuses)) {
       base[k] = (base[k] ?? 0) + v;
     }
-    for (const [k, v] of Object.entries(CHARACTER.stats)) {
+    for (const [k, v] of Object.entries(this.charDef.stats)) {
       base[k] = (base[k] ?? 0) + v;
     }
-    for (const [k, v] of Object.entries(CHARACTER.locks)) {
+    for (const [k, v] of Object.entries(this.charDef.locks)) {
       base[k] = v;
     }
 
     base.maxHp = base.maxHp * (1 + base.maxHpPct / 100);
     base.speed = base.speed * (1 + base.speedPct / 100);
-    base.slots = clamp(base.slots ?? 6, 1, 12);
+    // 灵窍：道体基础窍数 + 加成（开窍诀、空纹）
+    const baseSlots = BALANCE.player.slots ?? 6;
+    base.slots = clamp((this.charDef.slots ?? baseSlots) + (base.slots - baseSlots), 1, 12);
     this.stats = base;
 
     if (this.player) {
@@ -289,8 +317,20 @@ export class World {
     this.phase = "insight";
   }
 
+  /** 悟道词条过滤：远程/召唤类只发给能用到它们的道体 */
+  private insightAllowed(def: InsightDef): boolean {
+    if (!this.allowedClasses) return true;
+    const hasRanged = this.allowedClasses.some((c) => c === "ranged" || c === "talisman");
+    const hasArray = this.allowedClasses.includes("array");
+    if (!hasRanged && "ranged" in def.effect) return false;
+    if (!hasArray && "engineering" in def.effect) return false;
+    return true;
+  }
+
   private rollInsights(): void {
-    const pool = new Map<string, InsightDef>(INSIGHTS.map((i) => [i.id, i]));
+    const pool = new Map<string, InsightDef>(
+      INSIGHTS.filter((i) => this.insightAllowed(i)).map((i) => [i.id, i]),
+    );
     this.insightOptions = [];
     for (let n = 0; n < 3 && pool.size > 0; n++) {
       const weights: Record<string, number> = {};
@@ -311,7 +351,11 @@ export class World {
     this.insightOptions = [];
     this.setTip(`悟道 · ${def.name}`);
     this.phase = "shop";
-    fillShop(this.shop, shopSlotCount(this.stats), { guaranteeWeapon: false });
+    fillShop(this.shop, shopSlotCount(this.stats), {
+      guaranteeWeapon: false,
+      classes: this.allowedClasses,
+      wave: this.wave,
+    });
     this.shop.rerollCost = BALANCE.economy.rerollBase;
     return true;
   }
@@ -332,6 +376,10 @@ export class World {
       return "poor";
     }
     if (good.kind === "weapon") {
+      if (this.allowedClasses && good.weapon && !this.allowedClasses.includes(good.weapon.class)) {
+        this.setTip(`${this.charDef.name}道体不合此宝`);
+        return "empty";
+      }
       const need = good.slots ?? 1;
       if (this.usedSlots + need > this.slotLimit) {
         this.setTip("灵窍已满");
@@ -363,7 +411,10 @@ export class World {
     }
     this.material -= cost;
     this.shop.rerollCost = cost + BALANCE.economy.rerollStep;
-    fillShop(this.shop, shopSlotCount(this.stats));
+    fillShop(this.shop, shopSlotCount(this.stats), {
+      classes: this.allowedClasses,
+      wave: this.wave,
+    });
     return true;
   }
 

@@ -6,6 +6,7 @@ import { World } from "../.sim/world.mjs";
 
 const DT = 1 / 60;
 const MODE = process.argv[2] || "kite";
+const CHAR = process.argv[3] || "tulingzi";
 
 function nearestOf(w) {
   const p = w.player;
@@ -139,6 +140,7 @@ function shopStep(w) {
 
 function run() {
   const w = new World();
+  w.startRun(CHAR);
   let t = 0;
   let lastWave = w.wave;
   let lastPhase = w.phase;
@@ -204,7 +206,7 @@ function run() {
 
 const { w, t, rows, bossLog, bossSeen, bossEnd, bossLow } = run();
 
-console.log(`\n策略 ${MODE}`);
+console.log(`\n策略 ${MODE} · 道体 ${CHAR}`);
 console.log("波次  阶段   本段秒  击杀  剩余气血  均伤DPS");
 for (const r of rows) {
   console.log(

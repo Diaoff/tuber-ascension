@@ -55,13 +55,20 @@ const MATERIALS = ITEMS.filter(
   (i) => i.category === "material" && i.tier <= ITEM_MAX_TIER,
 );
 
-function pickGood(used: Set<string>): ShopGood | null {
+/** 按道体限制取可用法宝：有 only_class 时用该类全池（按品阶门槛），否则用基础六件 */
+export function availableWeapons(classes: string[] | null, wave: number): string[] {
+  if (!classes || classes.length === 0) return M1_WEAPON_IDS;
+  const cap = wave <= 2 ? 2 : wave <= 4 ? 3 : wave <= 6 ? 4 : 5;
+  return WEAPONS.filter((w) => classes.includes(w.class) && w.tier <= cap).map((w) => w.id);
+}
+
+function pickGood(used: Set<string>, pool: string[]): ShopGood | null {
   for (let attempt = 0; attempt < 14; attempt++) {
     const r = Math.random();
     let good: ShopGood | null = null;
 
     if (r < 0.62) {
-      const id = M1_WEAPON_IDS[Math.floor(Math.random() * M1_WEAPON_IDS.length)];
+      const id = pool[Math.floor(Math.random() * pool.length)];
       good = fromWeapon(id);
     } else if (r < 0.80) {
       const it = PILLS[Math.floor(Math.random() * PILLS.length)];
@@ -93,7 +100,7 @@ export function createShop(): ShopState {
 export function fillShop(
   shop: ShopState,
   count: number,
-  opts: { guaranteeWeapon?: boolean } = {},
+  opts: { guaranteeWeapon?: boolean; classes?: string[] | null; wave?: number } = {},
 ): void {
   const keep: (ShopGood | null)[] = [];
   const locks: boolean[] = [];
@@ -108,6 +115,7 @@ export function fillShop(
     }
   }
 
+  const pool = availableWeapons(opts.classes ?? null, opts.wave ?? 1);
   const used = new Set<string>();
   for (const g of keep) if (g) used.add(g.id);
 
@@ -119,7 +127,7 @@ export function fillShop(
       slots.push(g);
       locked.push(true);
     } else {
-      slots.push(pickGood(used));
+      slots.push(pickGood(used, pool));
       locked.push(false);
     }
   }
@@ -131,8 +139,8 @@ export function fillShop(
       const used2 = new Set<string>(slots.filter(Boolean).map((g) => g!.id));
       const freeIdx = slots.findIndex((g, i) => !locked[i]);
       if (freeIdx >= 0) {
-        const g = pickGood(used2);
-        const wg = g && g.kind === "weapon" ? g : pickWeaponOnly();
+        const g = pickGood(used2, pool);
+        const wg = g && g.kind === "weapon" ? g : pickWeaponOnly(pool);
         if (wg) slots[freeIdx] = wg;
       }
     }
@@ -142,9 +150,9 @@ export function fillShop(
   shop.locked = locked;
 }
 
-function pickWeaponOnly(): ShopGood | null {
+function pickWeaponOnly(pool: string[]): ShopGood | null {
   for (let i = 0; i < 10; i++) {
-    const id = M1_WEAPON_IDS[Math.floor(Math.random() * M1_WEAPON_IDS.length)];
+    const id = pool[Math.floor(Math.random() * pool.length)];
     const g = fromWeapon(id);
     if (g) return g;
   }

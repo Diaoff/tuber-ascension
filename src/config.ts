@@ -78,6 +78,21 @@ export const INSIGHTS = (insightsJson as any).insights as InsightDef[];
 
 export const CHARACTER = CHARACTERS.find((c) => c.id === "tulingzi")!;
 
+/** 解析 rules 里的 only_class:sword 这类限制，返回允许的 class 列表；无限制返回 null */
+export function parseRuleClasses(rules: string[] | undefined): string[] | null {
+  if (!rules) return null;
+  const out: string[] = [];
+  for (const r of rules) {
+    if (r.startsWith("only_class:")) {
+      for (const c of r.slice("only_class:".length).split(",")) {
+        const t = c.trim();
+        if (t) out.push(t);
+      }
+    }
+  }
+  return out.length ? out : null;
+}
+
 export type { InsightDef };
 export function weaponById(id: string): WeaponDef {
   const w = WEAPONS.find((x) => x.id === id);
