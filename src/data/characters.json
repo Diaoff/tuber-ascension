@@ -123,7 +123,7 @@
       "slots": 6,
       "stats": { "luck": 60, "armor": -5, "harvesting": -30 },
       "locks": {},
-      "multipliers": { "critDamage": 2.5 },
+      "multipliers": { "critDamage": 2.2 },
       "rules": [],
       "startWeapon": "fox_whip",
       "desc": "修了千年才化出人形，尾巴还是藏不住。",

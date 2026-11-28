@@ -1,6 +1,6 @@
 /**
  * 道体特性冒烟：multipliers 五项 + rules 五条 + 道行解锁
- * 1. 白狐暴击倍率 2.0 × 2.5 = 5.0
+ * 1. 白狐暴击倍率 1.8 × 2.2 = 3.96
  * 2. 铁牛击退 ×2、孟婆噬灵 ×2 且上限跟着放大
  * 3. 诸葛自家法宝六成伤害、阵眼全场上限 4
  * 4. 药老丹药 ×1.5（只乘丹药）
@@ -75,7 +75,7 @@ const crit = await page.evaluate(() => {
   const w = window.__world;
   return w.critMultiplier();
 });
-check("白狐暴伤 2.0×2.5 = 5.0", Math.abs(crit - 5) < 1e-6, `暴击倍率 ${crit}`);
+check("白狐暴伤 1.8×2.2 = 3.96", Math.abs(crit - 3.96) < 1e-6, `暴击倍率 ${crit}`);
 
 // ---- 2a. 铁牛击退 ×2
 await setup("tieniu");
@@ -116,7 +116,7 @@ await setup("mengpo");
     w.applyHit(w.enemies[0], 100, false, "");
     return { before, after: w.player.hp, gain: w.player.hp - before };
   });
-  check("孟婆噬灵上限翻倍（100 伤害回 30）", Math.abs(heal.gain - 30) < 0.2, `回血 ${heal.gain.toFixed(2)}`);
+  check("孟婆噬灵上限翻倍（100 伤害回 20）", Math.abs(heal.gain - 20) < 0.2, `回血 ${heal.gain.toFixed(2)}`);
 }
 
 // ---- 3a. 诸葛自家法宝六成伤害

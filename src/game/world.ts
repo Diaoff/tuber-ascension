@@ -2417,7 +2417,7 @@ export class World {
     // 只作用于阵眼，不影响玩家手上的法宝
     const dmg =
       def.damage *
-      (1 + (this.stats.damagePct ?? 0) / 100) *
+      this.pctMul(this.stats.damagePct) *
       (1 + eng / 100) *
       mastery;
 
@@ -2514,7 +2514,7 @@ export class World {
     const sp = def.special ?? {};
     const dmg =
       def.damage *
-      (1 + (this.stats.damagePct ?? 0) / 100) *
+      this.pctMul(this.stats.damagePct) *
       (1 + (this.stats.engineering ?? 0) / 100) *
       this.ruleNum("array_mastery", 1);
     this.barrages.push({
@@ -2643,12 +2643,20 @@ export class World {
     return best;
   }
 
+  /** 百分比属性乘区：100% 以内线性，超出部分半速，防止术威堆到天上后伤害指数爆炸 */
+  private pctMul(v: number | undefined): number {
+    const x = Math.max(0, v ?? 0);
+    const soft = BALANCE.formulas.damage.pctSoftCap ?? 100;
+    if (x <= soft) return 1 + x / 100;
+    return 1 + soft / 100 + (x - soft) / 200;
+  }
+
   private rollDamage(def: WeaponDef, enemy: EnemyEntity, crit: boolean): number {
     let dmg = def.damage;
-    dmg *= 1 + (this.stats.damagePct ?? 0) / 100;
-    if (def.tags.includes("melee")) dmg *= 1 + (this.stats.melee ?? 0) / 100;
-    if (def.tags.includes("ranged")) dmg *= 1 + (this.stats.ranged ?? 0) / 100;
-    if (def.tags.includes("element")) dmg *= 1 + (this.stats.elemental ?? 0) / 100;
+    dmg *= this.pctMul(this.stats.damagePct);
+    if (def.tags.includes("melee")) dmg *= this.pctMul(this.stats.melee);
+    if (def.tags.includes("ranged")) dmg *= this.pctMul(this.stats.ranged);
+    if (def.tags.includes("element")) dmg *= this.pctMul(this.stats.elemental);
 
     const sp = def.special;
     if (sp && sp.type === "bonusVsTag" && enemy.tags.includes(sp.tag)) {
@@ -2833,9 +2841,10 @@ export class World {
     e.flash = 0.15;
     this.totalDamage += dmg;
 
-    // 噬灵：每次命中判一次，0.1 秒内不重复（Brotato 的 lifesteal 冷却），封顶 15%
+    // 噬灵：每次命中判一次，0.1 秒内不重复（Brotato 的 lifesteal 冷却），按表封顶
     const lsMult = this.charMult("lifesteal");
-    const ls = Math.min(0.15 * lsMult, ((this.stats.lifesteal ?? 0) / 100) * lsMult);
+    const lsCap = BALANCE.caps.lifesteal;
+    const ls = Math.min(lsCap * lsMult, ((this.stats.lifesteal ?? 0) / 100) * lsMult);
     if (ls > 0 && this.lsCd <= 0) {
       this.player.hp = Math.min(this.player.maxHp, this.player.hp + dmg * ls);
       this.lsCd = 0.1;
@@ -2905,8 +2914,13 @@ export class World {
       });
     }
 
-    // 灵果：低概率掉落，拾取回血（Brotato 式回血口子）
-    if (Math.random() < 0.3 + (this.stats.luck ?? 0) / 100) {
+    // 灵果：低概率掉落，拾取回血（Brotato 式回血口子）。概率与回复量都读表：
+    // 之前 30% × 12 气血，20 劫下来等于白送十来条命，治疗压力全被抹平了
+    const hf = BALANCE.drop.healFruit;
+    // 缺的血越多，掉得越勤：满血时一颗都不掉（地上不会铺满果子），残血时才有救济
+    const missing = hf.missingHpScaling ? 1 - this.player.hp / this.player.maxHp : 1;
+    const fruitChance = ((hf.chance + (this.stats.luck ?? 0) * hf.luckPerPoint) * Math.min(1, missing * 1.6));
+    if (Math.random() < fruitChance) {
       this.loots.push({
         kind: "fruit",
         lured: false,
@@ -2914,7 +2928,7 @@ export class World {
         y: e.y,
         vx: 0,
         vy: 0,
-        value: 12,
+        value: clamp(Math.round(this.player.maxHp * hf.pctOfMaxHp), hf.min, hf.max),
         spin: 0,
         life: LOOT_LIFE,
       });
