@@ -156,3 +156,39 @@ export const M0_WAVES = WAVES.filter((w) => w.wave <= 5);
  * 在这里整体打折，实测后再决定是否回写到数据表。
  */
 export const ENEMY_SPEED_SCALE = 0.62;
+
+export interface DifficultyDef {
+  /** 0..5，越大越狠 */
+  id: number;
+  name: string;
+  /** 敌人气血倍率 */
+  enemyHp: number;
+  /** 每劫生成预算倍率（数量） */
+  density: number;
+  /** 敌人伤害倍率 */
+  dmg: number;
+  /** 劫主气血额外倍率（叠在 enemyHp 之上） */
+  bossHp: number;
+  /** 道行结算倍率 */
+  reward: number;
+  /** 一句话说明，标题界面用 */
+  desc: string;
+}
+
+/**
+ * 劫数（难度分级）。0 是基线＝数据表原值，往上逐档加压。
+ * 加压只动"敌人侧"三件事（血、量、伤）与劫主血量，玩家侧一个数都不改，
+ * 这样任何道体/法宝组合在同一档下横向可比。
+ */
+export const DIFFICULTIES: DifficultyDef[] = [
+  { id: 0, name: "凡劫", enemyHp: 1.0, density: 1.0, dmg: 1.0, bossHp: 1.0, reward: 1.0, desc: "原本的天劫" },
+  { id: 1, name: "小劫", enemyHp: 1.18, density: 1.12, dmg: 1.1, bossHp: 1.2, reward: 1.2, desc: "妖气略重" },
+  { id: 2, name: "中劫", enemyHp: 1.4, density: 1.24, dmg: 1.2, bossHp: 1.45, reward: 1.45, desc: "群妖压境" },
+  { id: 3, name: "大劫", enemyHp: 1.68, density: 1.38, dmg: 1.32, bossHp: 1.75, reward: 1.75, desc: "劫云压顶" },
+  { id: 4, name: "天劫", enemyHp: 2.0, density: 1.55, dmg: 1.45, bossHp: 2.1, reward: 2.1, desc: "九霄雷落" },
+  { id: 5, name: "无间劫", enemyHp: 2.4, density: 1.75, dmg: 1.6, bossHp: 2.5, reward: 2.6, desc: "不死不休" },
+];
+
+export function diffByLevel(n: number): DifficultyDef {
+  return DIFFICULTIES[Math.max(0, Math.min(DIFFICULTIES.length - 1, Math.floor(n)))]!;
+}

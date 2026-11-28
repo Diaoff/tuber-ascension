@@ -8,6 +8,7 @@ import {
   realmIndexForWave,
   enemyById,
   charUnlockCost,
+  diffByLevel,
   isCharUnlocked,
   parseRuleClasses,
   waveByNum,
@@ -204,7 +205,11 @@ export class World {
   titleTip = "";
   titleTipTimer = 0;
 
+  /** 劫数（难度等级 0..5），标题界面选，开局后不变 */
+  difficulty = 0;
   private waveCfg: WaveDef | null = null;
+  /** 本劫生成预算（已按难度密度放大） */
+  private waveBudget = 0;
   private spawned = 0;
   private spawnTimer = 0;
   private hitStop = 0;
@@ -225,6 +230,49 @@ export class World {
   }
 
   /** 选定道体并开一局 */
+  /** 当前难度档 */
+  diff() {
+    return diffByLevel(this.difficulty);
+  }
+
+  /**
+   * 难度引入曲线：前 8 劫线性爬满。
+   * 开局面板（一件凡品法宝、100 血）经不起 1.68 倍血池，所以第 1 劫恒为基线，
+   * 第 13 劫起才是该档的全量压力。
+   */
+  private diffRamp(): number {
+    return clamp((this.wave - 1) / 12, 0, 1);
+  }
+
+  private diffHpMul(): number {
+    return 1 + (this.diff().enemyHp - 1) * this.diffRamp();
+  }
+
+  private diffDmgMul(): number {
+    return 1 + (this.diff().dmg - 1) * this.diffRamp();
+  }
+
+  private diffDensity(): number {
+    return 1 + (this.diff().density - 1) * this.diffRamp();
+  }
+
+  /** 劫主额外血量：同一根爬坡线，第 5 劫只吃半档 */
+  private diffBossMul(): number {
+    return 1 + (this.diff().bossHp - 1) * this.diffRamp();
+  }
+
+  /** 标题界面切换劫数：只在未开局时改，改了立刻存档 */
+  setDifficulty(n: number): boolean {
+    if (this.phase !== "title") return false;
+    const clamped = Math.max(0, Math.min(5, Math.floor(n)));
+    if (clamped === this.difficulty) return false;
+    this.difficulty = clamped;
+    const d = this.diff();
+    this.titleTip = `劫数 · ${d.name}　敌人 ${Math.round(d.enemyHp * 100)}% 血 / ${Math.round(d.density * 100)}% 量 / 道行 ×${d.reward}`;
+    this.titleTipTimer = 2.6;
+    return true;
+  }
+
   startRun(id: string): boolean {
     const def = CHARACTERS.find((c) => c.id === id) ?? CHARACTER;
     // 道行解锁：未达门槛不许入道
@@ -566,6 +614,8 @@ export class World {
       }
     }
     this.waveCfg = cfg;
+    // 难度：密度只放大"这一劫打多少只"，不改生成节奏与波次时长
+    this.waveBudget = Math.ceil(cfg.spawnBudget * this.diffDensity());
     this.timeLeft = cfg.duration;
     this.spawned = 0;
     this.spawnTimer = 0.55;
@@ -848,12 +898,14 @@ export class World {
   private settleRun(): void {
     if (this.settled) return;
     this.settled = true;
-    const gain = runReward(this.kills, this.wave, this.phase === "win");
+    const base = runReward(this.kills, this.wave, this.phase === "win");
+    const gain = Math.floor(base * this.diff().reward);
     this.lastGain = gain;
     this.meta.daohen += gain;
     this.meta.runs += 1;
     if (this.phase === "win") this.meta.wins += 1;
     this.meta.best = Math.max(this.meta.best, this.wave);
+    this.meta.maxDiff = Math.max(this.meta.maxDiff ?? 0, this.difficulty);
     saveMeta(this.meta);
   }
 
@@ -1000,16 +1052,16 @@ export class World {
   private updateSpawn(dt: number): void {
     const cfg = this.waveCfg;
     if (!cfg) return;
-    if (this.spawned >= cfg.spawnBudget) return;
+    if (this.spawned >= this.waveBudget) return;
 
     this.spawnTimer -= dt;
     if (this.spawnTimer > 0) return;
 
     const perBatch = Math.max(
       1,
-      Math.ceil((cfg.spawnBudget * cfg.interval) / cfg.duration),
+      Math.ceil((this.waveBudget * cfg.interval) / cfg.duration),
     );
-    const n = Math.min(perBatch, cfg.spawnBudget - this.spawned);
+    const n = Math.min(perBatch, this.waveBudget - this.spawned);
     for (let i = 0; i < n; i++) this.spawnOne(cfg);
     this.spawnTimer = cfg.interval;
   }
@@ -1068,7 +1120,7 @@ export class World {
   private spawnAt(id: string, x: number, y: number, gen = 0, hpScale = 1): void {
     const def = enemyById(id);
     const grow = Math.pow(1 + BALANCE.enemy.hpGrowthPerWave, this.wave - 1);
-    const hp = BALANCE.enemy.hpBase * def.hpMul * grow * hpScale;
+    const hp = BALANCE.enemy.hpBase * def.hpMul * grow * hpScale * this.diffHpMul();
 
     this.enemies.push({
       def,
@@ -1078,7 +1130,7 @@ export class World {
       hp,
       maxHp: hp,
       speed: this.player.speed * def.speedMul * ENEMY_SPEED_SCALE,
-      damage: Math.max(1, Math.round(def.damage * (hpScale < 1 ? 0.7 : 1))),
+      damage: Math.max(1, Math.round(def.damage * (hpScale < 1 ? 0.7 : 1) * this.diffDmgMul())),
       tags: def.tags,
       flash: 0,
       kx: 0,
@@ -2383,7 +2435,7 @@ export class World {
   private spawnBoss(id: string): void {
     const def = enemyById(id);
     const grow = Math.pow(1 + BALANCE.enemy.hpGrowthPerWave, this.wave - 1);
-    const hp = BALANCE.enemy.hpBase * def.hpMul * grow;
+    const hp = BALANCE.enemy.hpBase * def.hpMul * grow * this.diffHpMul() * this.diffBossMul();
 
     const bx = clamp(this.player.x, 260, WORLD_W - 260);
     const by = clamp(this.player.y - 300, 200, WORLD_H - 200);
@@ -2397,7 +2449,7 @@ export class World {
       hp,
       maxHp: hp,
       speed: this.player.speed * def.speedMul * ENEMY_SPEED_SCALE,
-      damage: def.damage,
+      damage: Math.max(1, Math.round(def.damage * this.diffDmgMul())),
       tags: def.tags,
       flash: 0,
       kx: 0,
@@ -2526,7 +2578,7 @@ export class World {
   private summonAdds(e: EnemyEntity, count: number): void {
     const def = enemyById("paper_man");
     const grow = Math.pow(1 + BALANCE.enemy.hpGrowthPerWave, this.wave - 1);
-    const hp = BALANCE.enemy.hpBase * def.hpMul * grow;
+    const hp = BALANCE.enemy.hpBase * def.hpMul * grow * this.diffHpMul() * this.diffBossMul();
 
     for (let i = 0; i < count; i++) {
       const a = rand(0, Math.PI * 2);

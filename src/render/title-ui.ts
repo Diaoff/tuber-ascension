@@ -1,4 +1,4 @@
-import { CHARACTERS, charUnlockCost, isCharUnlocked, weaponById } from "../config";
+import { CHARACTERS, DIFFICULTIES, charUnlockCost, isCharUnlocked, weaponById } from "../config";
 import { TALENTS, talentCost, talentLevel } from "../game/meta";
 import type { CharacterDef } from "../config";
 import type { World } from "../game/world";
@@ -67,6 +67,32 @@ export function arrowRects(): { left: { x: number; y: number; w: number; h: numb
     left: { x: x0 - ARROW.gap - ARROW.w, y: y0, w: ARROW.w, h: ARROW.h },
     right: { x: x0 + total + ARROW.gap, y: y0, w: ARROW.w, h: ARROW.h },
   };
+}
+
+/** 左下角一排劫数（难度）按钮：一页 6 档 */
+const DIFF_W = 74;
+const DIFF_H = 26;
+const DIFF_GAP = 6;
+const DIFF_X = 40;
+const DIFF_Y = 596;
+
+export function difficultyRects(): { x: number; y: number; w: number; h: number }[] {
+  return DIFFICULTIES.map((_, i) => ({
+    x: DIFF_X + i * (DIFF_W + DIFF_GAP),
+    y: DIFF_Y,
+    w: DIFF_W,
+    h: DIFF_H,
+  }));
+}
+
+/** 返回劫数序号 0..5 */
+export function hitDifficulty(x: number, y: number): number | null {
+  const rects = difficultyRects();
+  for (let i = 0; i < rects.length; i++) {
+    const r = rects[i];
+    if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) return i;
+  }
+  return null;
 }
 
 /** 底部一排转世天赋按钮 */
@@ -566,7 +592,8 @@ export function drawTitle(
 
   ctx.font = `400 14px ${FONT}`;
   ctx.fillStyle = "rgba(214,206,190,0.62)";
-  ctx.fillText("择一道体，入此劫", 640, 172);
+  const dsel = DIFFICULTIES[w.difficulty] ?? DIFFICULTIES[0];
+  ctx.fillText(`择一道体，入此劫　·　${dsel.name}（敌人 ${Math.round(dsel.enemyHp * 100)}% 血、道行 ×${dsel.reward}）`, 640, 172);
 
   const rects = titleRects();
   let hot = -1;
@@ -609,6 +636,43 @@ export function drawTitle(
     ctx.fillText(side === "left" ? "‹" : "›", r.x + r.w / 2, r.y + r.h / 2);
     ctx.restore();
   }
+
+  // 劫数（难度）：左下角一排，已通关的档位右上角打勾
+  const drows = difficultyRects();
+  const clearedMax = w.meta.maxDiff ?? 0;
+  DIFFICULTIES.forEach((d, i) => {
+    const r = drows[i];
+    const on = i === w.difficulty;
+    const cleared = i <= clearedMax;
+    const hover =
+      pointer !== null &&
+      pointer.x >= r.x &&
+      pointer.x <= r.x + r.w &&
+      pointer.y >= r.y &&
+      pointer.y <= r.y + r.h;
+    ctx.save();
+    ctx.fillStyle = on
+      ? "rgba(72,60,32,0.98)"
+      : hover
+        ? "rgba(42,42,34,0.95)"
+        : "rgba(22,26,31,0.88)";
+    roundRect(ctx, r.x, r.y, r.w, r.h, 8);
+    ctx.fill();
+    ctx.strokeStyle = on ? "rgba(232,200,119,0.85)" : "rgba(200,192,176,0.2)";
+    ctx.lineWidth = on ? 1.6 : 1;
+    ctx.stroke();
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = `${on ? 700 : 500} 12px ${FONT}`;
+    ctx.fillStyle = on ? "#f0d08a" : "rgba(214,206,190,0.66)";
+    ctx.fillText(`${d.id} ${d.name}`, r.x + r.w / 2, r.y + r.h / 2 + 0.5);
+    if (cleared) {
+      ctx.font = `700 11px ${FONT}`;
+      ctx.fillStyle = "rgba(226,192,105,0.9)";
+      ctx.fillText("✓", r.x + r.w - 8, r.y + 7);
+    }
+    ctx.restore();
+  });
 
   const dotsY = CARD_Y + CARD_H + 14;
   const n = titlePageCount();

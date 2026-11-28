@@ -8,6 +8,7 @@ import { drawInsight, hitInsight } from "./render/insight-ui";
 import {
   drawTitle,
   hitPageArrow,
+  hitDifficulty,
   hitTalent,
   hitTitle,
   pageIds,
@@ -137,6 +138,11 @@ canvas.addEventListener("pointerleave", () => {
 canvas.addEventListener("pointerdown", (e) => {
   if (world.phase === "title") {
     const p = toLogical(e);
+    const diff = hitDifficulty(p.x, p.y);
+    if (diff !== null) {
+      world.setDifficulty(diff);
+      return;
+    }
     const tal = hitTalent(p.x, p.y);
     if (tal) {
       world.buyTalent(tal);

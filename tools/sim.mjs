@@ -215,6 +215,8 @@ function run() {
   const w = new World();
   // 仿真不读浏览器存档，meta 全空；这里直接开满道行，免得解锁门槛把白狐/诸葛挡在外面
   w.meta.daohen = 9999;
+  w.phase = "title";
+  w.setDifficulty(Number(process.env.DIFF || 0));
   if (!w.startRun(CHAR)) throw new Error(`sim: 道体 ${CHAR} 未解锁`);
   let t = 0;
   let lastWave = w.wave;
@@ -282,7 +284,7 @@ function run() {
 
 const { w, t, rows, bossLog, bossSeen, bossEnd, bossLow } = run();
 
-console.log(`\n策略 ${MODE} · 道体 ${CHAR}`);
+console.log(`\n策略 ${MODE} · 道体 ${CHAR} · 劫数 ${w.difficulty}`);
 console.log("波次  阶段   本段秒  击杀  剩余气血  均伤DPS");
 for (const r of rows) {
   console.log(

@@ -14,12 +14,14 @@ export interface MetaState {
   best: number;
   /** 已买的天赋等级，id → lv */
   talents: Record<string, number>;
+  /** 打过的最高劫数（0..5） */
+  maxDiff: number;
 }
 
 const KEY = "lingshu.meta.v1";
 
 function blank(): MetaState {
-  return { daohen: 0, runs: 0, wins: 0, best: 0, talents: {} };
+  return { daohen: 0, runs: 0, wins: 0, best: 0, talents: {}, maxDiff: 0 };
 }
 
 let fallback = blank();
@@ -46,6 +48,7 @@ export function loadMeta(): MetaState {
       wins: Math.max(0, Math.floor(p.wins ?? 0)),
       best: Math.max(0, Math.floor(p.best ?? 0)),
       talents: { ...(p.talents ?? {}) },
+      maxDiff: Math.max(0, Math.min(5, Math.floor(p.maxDiff ?? 0))),
     };
   } catch {
     return blank();
