@@ -14,7 +14,7 @@ import {
   waveByNum,
   weaponById,
 } from "../config";
-import type { CharacterDef, InsightDef, WaveDef, WeaponDef } from "../config";
+import type { BossMove, CharacterDef, EnemyDef, InsightDef, WaveDef, WeaponDef } from "../config";
 import { clamp, dist, pickWeighted, rand, randInt } from "../core/util";
 import { availableWeapons, createShop, fillShop, shopSlotCount } from "./shop";
 import {
@@ -2395,7 +2395,10 @@ export class World {
 
   private applyHit(e: EnemyEntity, dmg: number, crit: boolean, element = ""): void {
     // 骨甲：非火属性伤害减半（数据表 brokenBy: fire）
-    if (e.boss?.armored && element !== "fire") dmg *= 0.5;
+    if (e.boss?.armored) {
+      const ar = e.def.armor ?? {};
+      if (element !== (ar.brokenBy ?? "fire")) dmg *= ar.dmgTakenMul ?? 0.5;
+    }
     // 弱点：打对属性 ×1.5（白骨 fire / 蜈蚣 thunder / 血魔 water）
     if (element && (e.def.weakness ?? []).includes(element)) dmg *= 1.5;
 
@@ -2586,12 +2589,16 @@ export class World {
     if (b.intro <= 0) b.age += dt;
     const pct = e.hp / e.maxHp;
     // 骨甲只有白骨道人有；其余劫主的压迫感靠招式给，不靠减伤
-    b.armored = id === "bone_daoist" && (pct <= 0.5 || b.age >= 3);
-    // 狂暴（红晕 + 招式变密）同样只属于白骨道人：蜈蚣/血魔/雷劫各有一套配色，
-    // 一旦共用这面红旗，几秒后三只都会变红，外观分型等于白做。
-    // 时间兜底原来写 5.5 秒，等于开场就狂暴、整场没有平静期；改成 9 秒，
-    // 并把「锁波开始」也算进狂暴条件——斩首窗口才是设计上想让玩家面对的决战态。
-    b.raged = id === "bone_daoist" && (pct <= 0.35 || b.age >= 9 || (this.gateStarted && this.timeLeft <= 0));
+    // 骨甲与狂暴只看数据：谁配了 armor / rage，谁才有这两态。
+    // 共用红色狂暴旗会让四个劫主在几秒后长得一样，所以「有没有」由 JSON 决定。
+    const ar = e.def.armor;
+    const rg = e.def.rage;
+    b.armored = !!ar && (pct <= (ar.pctBelow ?? 0.5) || b.age >= (ar.ageAbove ?? 3));
+    b.raged =
+      !!rg &&
+      (pct <= (rg.pctBelow ?? 0.35) ||
+        b.age >= (rg.ageAbove ?? 9) ||
+        (!!rg.onGate && this.gateStarted && this.timeLeft <= 0));
 
     // 吸血通道与预警期内站桩，不追不推
     if (b.intro <= 0 && !b.drain && !(b.teles && b.teles.length)) {
@@ -2642,7 +2649,8 @@ export class World {
         b.drain.t -= dt;
         b.drain.tick -= dt;
         if (b.drain.tick <= 0) {
-          b.drain.tick = 0.55;
+          const dc = e.def.drain ?? {};
+          b.drain.tick = dc.gap ?? 0.55;
           this.slashes.push({
             x1: e.x,
             y1: e.y,
@@ -2655,8 +2663,9 @@ export class World {
             weight: 3,
           });
           if (d < b.drain.r && p.iframes <= 0) {
-            this.damagePlayer(e.damage * 0.5);
-            e.hp = Math.min(e.maxHp, e.hp + e.damage * 0.3);
+            const dc = e.def.drain ?? {};
+            this.damagePlayer(e.damage * (dc.dmgMul ?? 0.5));
+            e.hp = Math.min(e.maxHp, e.hp + e.damage * (dc.healMul ?? 0.3));
           }
         }
         if (b.drain.t <= 0) {
@@ -2674,151 +2683,134 @@ export class World {
     this.bossCast(e, pct);
   }
 
-  /** 四劫主各自的招式包：白骨靠尸潮与骨甲，蜈蚣靠毒与遁地，血魔靠吸与分身，雷劫靠柱与环 */
+  /** 招式全由 enemies.json 的 moves 决定：先命中「可用」条件的那一条，再按 pattern 执行 */
   private bossCast(e: EnemyEntity, pct: number): void {
     const b = e.boss!;
-    const id = e.def.id;
     b.castCount += 1;
-
-    if (id === "millennium_centipede") {
-      const k = b.castCount % 3;
-      if (k === 0) {
-        this.bossHazard(e.x, e.y, 44, 5, 5, "poison");
-        b.cd = 4.2;
-      } else if (k === 1) {
-        // 遁地：钻下去，1.2 秒后在玩家脚下冒出来
-        b.buried = true;
-        b.burrow = 1.2;
-        b.emergeAt = { x: this.player.x, y: this.player.y };
-        b.cd = 2.6;
-      } else {
-        this.fireBarrage(e, 9, "poison");
-        b.cd = 2.6;
-      }
+    const marks = b.marks ?? [];
+    const raged = b.raged;
+    const move = this.pickBossMove(e, pct, marks, raged);
+    if (!move) {
+      b.cd = 1.2;
       return;
     }
+    b.cd = (raged && move.cdRaged !== undefined ? move.cdRaged : move.cd) ?? 2.5;
+    this.runBossMove(e, move, raged);
+  }
 
-    if (id === "blood_ancestor") {
-      const storm = (b.marks ?? []).includes("storm");
-      if (storm && b.castCount % 3 === 0) {
-        this.bossRain(this.player.x, this.player.y, 8, 55, 4.2, 8, "blood");
-        b.cd = 5;
-      } else if (b.castCount % 2 === 0) {
-        // 血雨
-        this.bossRain(this.player.x, this.player.y, 4, 48, 3.6, 7, "blood");
-        b.cd = 4;
-      } else {
-        // 吸血通道：半径 240，站桩 2.6 秒
-        b.drain = { t: 2.6, r: 240, tick: 0.2 };
-        b.cd = 2.6;
+  private pickBossMove(
+    e: EnemyEntity,
+    pct: number,
+    marks: string[],
+    raged: boolean,
+  ): BossMove | null {
+    for (const m of e.def.moves ?? []) {
+      if (m.rageOnly && !raged) continue;
+      if (m.pctAbove !== undefined && pct <= m.pctAbove) continue;
+      if (m.pctBelow !== undefined && pct > m.pctBelow) continue;
+      if (m.marks && !m.marks.every((k) => marks.includes(k))) continue;
+      if (m.slot) {
+        const [k, n] = m.slot.split("/").map(Number);
+        if (e.boss!.castCount % n !== k) continue;
       }
-      return;
+      return m;
     }
+    return null;
+  }
 
-    if (id === "tribulation_avatar") {
-      const storm = (b.marks ?? []).includes("storm");
-      if (storm && b.castCount % 3 === 0) {
-        // 全屏雷暴：从身上推出一圈会走的环
-        this.bossHazard(e.x, e.y, 28, 2.6, 12, "storm");
-        b.cd = 6;
-      } else {
-        const k = b.castCount % 3;
-        if (k === 0) {
-          this.bossPillars(e, 4, 62, 0.85);
-          b.cd = 3.2;
-        } else if (k === 1) {
-          this.fireHoming(e, 6);
-          b.cd = 4;
-        } else {
-          this.fireBarrage(e, 12, "thunder");
-          b.cd = 2.8;
+  private runBossMove(e: EnemyEntity, m: BossMove, raged: boolean): void {
+    const count = raged && m.countRaged !== undefined ? m.countRaged : m.count;
+    switch (m.pattern) {
+      case "barrage":
+        this.fireBarrage(e, count ?? 8, m.tone ?? "ghost");
+        break;
+      case "summon":
+        this.summonAdds(e, count ?? 2, m.enemyId ?? "paper_man", 1);
+        break;
+      case "pillar":
+        this.bossPillars(e, count ?? 1, m.radius ?? 120, m.telegraph ?? 1);
+        break;
+      case "hazard":
+        this.bossHazard(e.x, e.y, m.radius ?? 44, m.life ?? 5, m.dps ?? 5, m.kind ?? "poison");
+        break;
+      case "burrow": {
+        b: {
+          const b = e.boss!;
+          b.buried = true;
+          b.burrow = e.def.burrow?.telegraph ?? 1.2;
+          b.emergeAt = { x: this.player.x, y: this.player.y };
         }
+        break;
       }
-      return;
-    }
-
-    // 白骨道人：三招，越打越密
-    if (b.raged && b.castCount % 3 === 0) {
-      this.fireBarrage(e, b.raged ? 16 : 10, "ghost");
-      b.cd = 2.4;
-    } else if (pct > 0.6) {
-      this.summonAdds(e, b.raged ? 3 : 2, "paper_man", 1);
-      b.cd = b.raged ? 6 : 9;
-    } else if (b.castCount % 2 === 1) {
-      this.bossPillars(e, 1, 120, 1.0);
-      b.cd = b.raged ? 2.8 : 4;
-    } else {
-      this.fireBarrage(e, b.raged ? 16 : 10, "ghost");
-      b.cd = b.raged ? 2.4 : 3.4;
+      case "drain": {
+        const dc = e.def.drain ?? {};
+        // tick 是「距下一跳的倒计时」，首跳 0.2 秒后；之后的间隔由 def.drain.gap 决定
+        e.boss!.drain = { t: dc.time ?? 2.6, r: dc.radius ?? 240, tick: 0.2 };
+        break;
+      }
+      case "rain":
+        this.bossRain(
+          this.player.x,
+          this.player.y,
+          count ?? 4,
+          m.radius ?? 48,
+          m.life ?? 3.6,
+          m.dps ?? 7,
+          "blood",
+        );
+        break;
+      case "stormRing":
+        this.bossHazard(
+          e.x,
+          e.y,
+          m.radius ?? 28,
+          m.life ?? 2.6,
+          m.dps ?? 12,
+          "storm",
+          m.speed ?? 250,
+        );
+        break;
+      case "homing":
+        this.fireHoming(e, count ?? 6, {
+          speed: m.speed ?? 190,
+          life: m.life ?? 6,
+          radius: m.radius ?? 8,
+          dmgMul: m.dmgMul ?? 0.4,
+          turn: m.turn ?? 0.9,
+        });
+        break;
     }
   }
 
-  /** 一次性的掉血阶段，只触发一次 */
+  /** 一次性阶段：读 enemies.json 的 stages，掉到阈值就触发一次 */
   private bossStage(e: EnemyEntity, pct: number): void {
     const b = e.boss!;
     const marks = (b.marks ??= []);
-    const id = e.def.id;
 
-    if (id === "millennium_centipede" && pct <= 0.4 && !marks.includes("split")) {
-      marks.push("split");
-      for (let i = 0; i < 4; i++) {
-        this.spawnBossAdd(e, "millennium_centipede", 0.14, rand(56, 118));
+    for (const st of e.def.stages ?? []) {
+      if (pct > st.pct || marks.includes(st.mark)) continue;
+      marks.push(st.mark);
+
+      if (st.frag) {
+        const r = st.frag;
+        for (let i = 0; i < r.count; i++) {
+          this.spawnBossAdd(e, r.id, r.hpRatio, rand(r.spreadMin ?? 56, r.spreadMax ?? 118));
+        }
+        this.shake = Math.max(this.shake, 12);
       }
-      this.shake = Math.max(this.shake, 14);
-      this.floaters.push({
-        x: e.x,
-        y: e.y - e.r - 12,
-        vy: -24,
-        text: "断节 · 四截落地",
-        color: "#c9dd7a",
-        life: 1.6,
-        maxLife: 1.6,
-        size: 24,
-      });
-    }
-
-    if (id === "blood_ancestor" && pct <= 0.75 && !marks.includes("clones")) {
-      marks.push("clones");
-      for (let i = 0; i < 2; i++) this.spawnBossAdd(e, "blood_ancestor", 0.22, rand(64, 108));
-      this.floaters.push({
-        x: e.x,
-        y: e.y - e.r - 12,
-        vy: -24,
-        text: "血分身",
-        color: "#e0706a",
-        life: 1.6,
-        maxLife: 1.6,
-        size: 24,
-      });
-    }
-
-    if (id === "blood_ancestor" && pct <= 0.4 && !marks.includes("storm")) {
-      marks.push("storm");
-      this.floaters.push({
-        x: e.x,
-        y: e.y - e.r - 12,
-        vy: -24,
-        text: "血雨将至",
-        color: "#e0706a",
-        life: 1.6,
-        maxLife: 1.6,
-        size: 22,
-      });
-    }
-
-    if (id === "tribulation_avatar" && pct <= 0.3 && !marks.includes("storm")) {
-      marks.push("storm");
-      this.shake = Math.max(this.shake, 18);
-      this.floaters.push({
-        x: e.x,
-        y: e.y - e.r - 12,
-        vy: -24,
-        text: "雷暴 · 全屏",
-        color: "#e8d070",
-        life: 1.8,
-        maxLife: 1.8,
-        size: 26,
-      });
+      if (st.shake) this.shake = Math.max(this.shake, st.shake);
+      if (st.text) {
+        this.floaters.push({
+          x: e.x,
+          y: e.y - e.r - 12,
+          vy: -24,
+          text: st.text,
+          color: st.color ?? "#e0c78a",
+          life: 1.6,
+          maxLife: 1.6,
+          size: 24,
+        });
+      }
     }
   }
 
@@ -2880,8 +2872,9 @@ export class World {
     life: number,
     dps: number,
     kind: BossHazard["kind"],
+    speed?: number,
   ): void {
-    this.hazards.push({ x, y, r, life, max: life, dps, kind, tick: 0.3 });
+    this.hazards.push({ x, y, r, life, max: life, dps, kind, tick: 0.3, speed });
     this.bursts.push({
       x,
       y,
@@ -2901,7 +2894,7 @@ export class World {
     const p = this.player;
     for (const h of this.hazards) {
       h.life -= dt;
-      if (h.kind === "storm") h.r += 250 * dt;
+      if (h.kind === "storm") h.r += (h.speed ?? 250) * dt;
       h.tick -= dt;
       if (h.tick > 0) continue;
       h.tick = 0.3;
@@ -2946,8 +2939,9 @@ export class World {
       color: "rgba(170,210,90,0.6)",
     });
     const p = this.player;
-    if (dist(p.x, p.y, e.x, e.y) < e.r + 60 + p.r && p.iframes <= 0) {
-      this.damagePlayer(e.damage * 0.7);
+    const bu = e.def.burrow ?? {};
+    if (dist(p.x, p.y, e.x, e.y) < e.r + (bu.radius ?? 60) + p.r && p.iframes <= 0) {
+      this.damagePlayer(e.damage * (bu.dmgMul ?? 0.7));
     }
   }
 
@@ -2984,22 +2978,27 @@ export class World {
   }
 
   /** 追踪弹：慢速转向，逼玩家改走位而不是直线后退 */
-  private fireHoming(e: EnemyEntity, count: number): void {
+  private fireHoming(
+    e: EnemyEntity,
+    count: number,
+    opts: { speed?: number; life?: number; radius?: number; dmgMul?: number; turn?: number } = {},
+  ): void {
     const base = Math.atan2(this.player.y - e.y, this.player.x - e.x);
+    const sp = opts.speed ?? 190;
     for (let i = 0; i < count; i++) {
       const ang = base + (i / count) * Math.PI * 2;
-      const sp = 190;
       this.bossShots.push({
         x: e.x + Math.cos(ang) * (e.r + 8),
         y: e.y + Math.sin(ang) * (e.r + 8),
         vx: Math.cos(ang) * sp,
         vy: Math.sin(ang) * sp,
-        r: 8,
-        damage: Math.max(4, Math.round(e.damage * 0.4)),
-        life: 6,
-        maxLife: 6,
+        r: opts.radius ?? 8,
+        damage: Math.max(4, Math.round(e.damage * (opts.dmgMul ?? 0.4))),
+        life: opts.life ?? 6,
+        maxLife: opts.life ?? 6,
         tone: "thunder",
         homing: true,
+        turn: opts.turn ?? 0.9,
       });
     }
   }

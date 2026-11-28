@@ -125,6 +125,112 @@ for w in waves:
         err(f"波{w['wave']} 刷怪池权重为 0")
 
 
+# ---------- 劫主招式校验（moves / stages / armor / rage） ----------
+def parse_slot(slot):
+    """把 "k/n" 解成 (k, n)；格式非法返回 None。"""
+    try:
+        k, n = (int(x) for x in str(slot).split("/"))
+        return k, n
+    except (ValueError, TypeError):
+        return None
+
+
+PATTERNS = {
+    "barrage",
+    "summon",
+    "pillar",
+    "hazard",
+    "burrow",
+    "drain",
+    "rain",
+    "stormRing",
+    "homing",
+}
+TONES = {"ghost", "poison", "blood", "thunder"}
+ZONE_KINDS = {"poison", "blood", "spike", "storm"}
+
+for e in enemies:
+    if e.get("type") != "boss" and not e.get("moves"):
+        continue
+    if e.get("type") == "boss" and not e.get("moves"):
+        err(f"劫主[{e['name']}] 没有 moves，运行时只会空转冷却")
+
+    marks_from_stages = {st.get("mark") for st in (e.get("stages") or [])}
+    has_fallback = False
+    for i, m in enumerate(e.get("moves") or []):
+        tag = f"劫主[{e['name']}] 第 {i + 1} 招"
+        if m.get("pattern") not in PATTERNS:
+            err(f"{tag} pattern 非法：{m.get('pattern')}")
+        if m.get("tone") and m["tone"] not in TONES:
+            err(f"{tag} tone 非法：{m['tone']}")
+        if m.get("kind") and m["kind"] not in ZONE_KINDS:
+            err(f"{tag} kind 非法：{m['kind']}")
+        slot = m.get("slot")
+        if slot:
+            kv = parse_slot(slot)
+            if kv is None:
+                err(f"{tag} slot 格式应为 k/n：{slot}")
+            else:
+                k, n = kv
+                if n <= 0 or k < 0 or k >= n:
+                    err(f"{tag} slot 越界：{slot}")
+        else:
+            if not m.get("rageOnly") and not m.get("pctAbove") and not m.get("pctBelow") and not m.get("marks"):
+                has_fallback = True
+        for f in ("pctAbove", "pctBelow"):
+            if f in m and not (0 < m[f] <= 1):
+                err(f"{tag} {f} 越界（应在 0-1）：{m[f]}")
+        for f in ("cd", "cdRaged"):
+            if f in m and m[f] <= 0:
+                err(f"{tag} {f} 非正数：{m[f]}")
+        if m.get("countRaged") and not m.get("count"):
+            err(f"{tag} 有 countRaged 但没有 count 作基准")
+        for mk in m.get("marks") or []:
+            if mk not in marks_from_stages:
+                err(f"{tag} 依赖 mark「{mk}」，但该劫主的 stages 里没有它，招式永不解锁")
+    # slot 分母被完整覆盖（某 n 的 k=0..n-1 都有招）也算有兜底
+    by_n = {}
+    for m in e.get("moves") or []:
+        slot = m.get("slot")
+        if slot:
+            kv = parse_slot(slot)
+            if kv:
+                k, n = kv
+                by_n.setdefault(n, set()).add(k)
+    slot_covered = any(len(ks) == n for n, ks in by_n.items())
+    if not has_fallback and not slot_covered and e.get("type") == "boss":
+        warn(f"劫主[{e['name']}] 每一招都带条件，某些 castCount 会没有招可放（空转 1.2s）")
+
+    for st in e.get("stages") or []:
+        tag = f"劫主[{e['name']}] 阶段 {st.get('mark')}"
+        if not (0 < st.get("pct", 0) <= 1):
+            err(f"{tag} pct 越界：{st.get('pct')}")
+        frag = st.get("frag")
+        if frag:
+            if frag.get("id") not in eid:
+                err(f"{tag} 召唤了不存在的敌人：{frag.get('id')}")
+            if frag.get("count", 0) <= 0:
+                err(f"{tag} frag.count 非正数")
+            if not (0 < frag.get("hpRatio", 0) <= 1):
+                err(f"{tag} frag.hpRatio 越界：{frag.get('hpRatio')}")
+
+    ar = e.get("armor")
+    if ar:
+        m = ar.get("dmgTakenMul", 1)
+        if not (0 < m < 1):
+            warn(f"劫主[{e['name']}] 骨甲减伤倍率 {m} 不在 (0,1)，等于没减伤")
+    rg = e.get("rage")
+    if rg and not (0 < rg.get("pctBelow", 0.35) <= 1):
+        err(f"劫主[{e['name']}] rage.pctBelow 越界：{rg.get('pctBelow')}")
+    dc = e.get("drain")
+    if dc:
+        for f in ("radius", "time", "gap"):
+            if f in dc and dc[f] <= 0:
+                err(f"劫主[{e['name']}] drain.{f} 非正数：{dc[f]}")
+        if not (0 < dc.get("dmgMul", 0.5) <= 1):
+            err(f"劫主[{e['name']}] drain.dmgMul 越界：{dc.get('dmgMul')}")
+
+
 # ---------- 有效 DPS 估算 ----------
 def effective_dps(w):
     """把 special 折算成"等效每秒伤害"，仅用于横向比较，非运行时真值。"""

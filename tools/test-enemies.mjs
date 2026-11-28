@@ -12,6 +12,7 @@ const errs = [];
 page.on("pageerror", (e) => errs.push("PAGEERR " + e.message));
 
 await page.goto(URL, { waitUntil: "load" });
+await page.waitForFunction(() => !!window.__world, { timeout: 20000 }).catch(() => {});
 await page.waitForTimeout(2600);
 await page.evaluate(() => {
   const w = window.__world;

@@ -27,8 +27,10 @@ const errs = [];
 page.on("pageerror", (e) => errs.push("PAGEERR " + e.message));
 
 await page.goto(URL, { waitUntil: "load" });
+await page.waitForFunction(() => !!window.__world, { timeout: 20000 }).catch(() => {});
 await page.evaluate(() => localStorage.clear());
 await page.reload({ waitUntil: "load" });
+await page.waitForFunction(() => !!window.__world, { timeout: 20000 }).catch(() => {});
 await page.waitForTimeout(1600);
 
 // 把世界冻住，切到指定难度后开一局第 13 劫（满坡，系数不再被打折）

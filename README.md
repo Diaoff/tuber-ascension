@@ -295,12 +295,26 @@ npm run dev
 
 ![雷劫化身：四根雷柱预警 + 六颗追踪雷珠](docs/m10-boss-avatar.png)
 
-轮子另外两件：
+轮子另外四件：
 
 - `applyHit` 加了弱点乘区；`updateBossShots` 支持追踪转向（0.9 rad/s），雷珠不是直线弹。
 - `nearestEnemyFrom` 跳过 `buried` 的劫主——否则玩家会在空气里持续开火，法宝全打空地。
 - **劫主在场时压稀杂兵**：刷怪间隔 ×1.6，最后一劫 ×2.0。第 20 劫原来是 48 只杂兵陪着雷劫化身跑满 90 秒，玩家 DPS 全被杂兵吸走，仿真里土灵子就死在这——血条打空却打不完劫主，锁波 30 秒后遁走判负。
 - **狂暴的时间兜底从 5.5 秒改成 9 秒**，并把「斩首窗口开启」也算进狂暴条件：5.5 秒意味着劫主 5.5 秒后就永久狂暴，整场没有平静期，第 5 劫在货差局直接变成石墙。
+
+招式本身也从代码搬进了 `enemies.json`：
+
+| 之前 | 现在 |
+|---|---|
+| `bossCast` 里四个 `if (id === "...")` 硬编码 | `moves[]` 数组，按顺序先命中者优先 |
+| `castCount % 3` 写在条件里 | 每招一个 `slot: "k/n"` |
+| 血量阈值写死 `pct > 0.6` | `pctAbove` / `pctBelow` |
+| `if (marks.includes("storm"))` | `marks: ["storm"]` |
+| 狂暴变体靠三元表达式 | `countRaged` / `cdRaged` |
+| 骨甲「只有白骨道人有」写成 `id === "bone_daoist"` | 谁在 JSON 里配了 `armor`，谁才有骨甲 |
+| 一次性阶段是三个 `if` | `stages[]`：阈值 + 标记 + 可选的召唤与飘字 |
+
+好处很直接：加第五个劫主（比如无间劫专属）时只改 JSON，不动 `world.ts`。`tools/validate_data.py` 也加了一整段拦截——`pattern` / `tone` / `kind` 白名单、`slot` 格式与越界、`pct` 范围、`marks` 是否真有对应 stage、`frag.id` 是否存在、劫主有没有招式池、`slot` 分母是否覆盖完整（否则会出现空转 1.2 秒的「站桩发呆」）。负向自测故意写坏五处，一次报 5 条错误并 `exit 1`。
 
 顺手修的真 bug：血魔原来写 `weakness: "sound"`，而法宝 `element` 只有 `earth/fire/metal/none/thunder/water/wood` 七种，全项目零件 sound ——这条弱点等于永远不可能触发。改成 `water`，文案也跟着改成「水属法宝克其血身，钟声一响则吸血中断」（钟类法宝是 `none`，靠眩晕打断，不是弱点）。
 
@@ -943,7 +957,7 @@ game_2/
 ## 开发工具
 
 ```bash
-npm run validate            # 校验数值表结构与引用完整性，退出码 0/1
+npm run validate            # 校验数值表结构与引用完整性（含劫主 moves/stages 白名单与引用），退出码 0/1
 npm run sim                 # 无头逻辑仿真（含坊市决策），输出每波击杀 / 血量 / DPS
 npm run sim -- engage       # 换走位策略：kite | engage | mixed
 npm run sim -- kite qingshuang   # 换道体跑：第三个参数是道体 id
@@ -967,7 +981,9 @@ node tools/shot-bossgate.mjs # 锁波实拍：第 5 劫倒计时转「斩劫主 
 node tools/shot-boss.mjs    # 四劫主实拍：白骨 / 蜈蚣 / 血魔 / 雷劫各一张（摆好招式再截）
 ```
 
-这些工具都不需要人盯着屏幕，改完逻辑跑一遍就知道有没有炸。`test-meta` 在 node 里没有 localStorage，用的是内存副本，所以跑完不影响你自己的存档。
+这些工具都不需要人盯着屏幕，改完逻辑跑一遍就知道有没有炸。
+
+**17 个测试现在都先等 `window.__world` 挂载再动手**（`page.waitForFunction(() => !!window.__world)`，20 秒超时），不再靠固定 `waitForTimeout` 睡觉。之前 `test-sword` 串行跑时偶发 `FAIL`、单跑又过——不是逻辑错，是 Vite 冷编译还没把 `__world` 挂到 `window` 上，脚本已经进去调 `startRun` 了。加上这句之后两轮 17 套全绿（其中一轮 `bossgate` 报 2 项 `FAIL`，是当时正在改文件触发 HMR 全页重载，改完再跑 4 次稳定通过）。`test-meta` 在 node 里没有 localStorage，用的是内存副本，所以跑完不影响你自己的存档。
 
 ### 截图 / 调试开关
 

@@ -50,6 +50,8 @@ export interface BossHazard {
   dps: number;
   kind: "poison" | "blood" | "spike" | "storm";
   tick: number;
+  /** 雷暴环的扩散速度（px/s），普通圈忽略 */
+  speed?: number;
 }
 
 export interface BossCtrl {
@@ -258,6 +260,8 @@ export interface BossShot {
   tone?: "ghost" | "poison" | "blood" | "thunder";
   /** 追踪弹：会缓慢转向玩家 */
   homing?: boolean;
+  /** 追踪转向速度（rad/s），默认 0.9 */
+  turn?: number;
 }
 
 export interface Minion {

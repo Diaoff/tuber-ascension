@@ -26,8 +26,10 @@ const errs = [];
 page.on("pageerror", (e) => errs.push("PAGEERR " + e.message));
 
 await page.goto(URL, { waitUntil: "load" });
+await page.waitForFunction(() => !!window.__world, { timeout: 20000 }).catch(() => {});
 await page.evaluate(() => localStorage.clear());
 await page.reload({ waitUntil: "load" });
+await page.waitForFunction(() => !!window.__world, { timeout: 20000 }).catch(() => {});
 await page.waitForTimeout(1600);
 
 // --- 1. 清档
@@ -93,6 +95,7 @@ ok("天工洗练价打折", run.reforgeT1 === Math.ceil(9 * 0.88), `t1 洗练价
 
 // --- 4. 存档持久
 await page.reload({ waitUntil: "load" });
+await page.waitForFunction(() => !!window.__world, { timeout: 20000 }).catch(() => {});
 await page.waitForTimeout(1600);
 const persisted = await page.evaluate(() => ({
   daohen: window.__world.meta.daohen,

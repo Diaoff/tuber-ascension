@@ -30,6 +30,76 @@ export interface WeaponDef {
   desc: string;
 }
 
+/** 劫主招式：一条就是一次施法，`slot` 是「每 n 招里的第 k 招」 */
+export interface BossMove {
+  pattern: "barrage" | "summon" | "pillar" | "hazard" | "burrow" | "drain" | "rain" | "stormRing" | "homing";
+  /** "k/n"：castCount % n === k 时才可能命中 */
+  slot?: string;
+  rageOnly?: boolean;
+  /** 血量低于此才可用（含） */
+  pctBelow?: number;
+  /** 血量高于此才可用（不含） */
+  pctAbove?: number;
+  /** 需要哪些 marks 才能解锁 */
+  marks?: string[];
+  cd?: number;
+  cdRaged?: number;
+  count?: number;
+  countRaged?: number;
+  tone?: "ghost" | "poison" | "blood" | "thunder";
+  radius?: number;
+  life?: number;
+  dps?: number;
+  telegraph?: number;
+  enemyId?: string;
+  kind?: "poison" | "blood" | "spike" | "storm";
+  time?: number;
+  dmgMul?: number;
+  healMul?: number;
+  speed?: number;
+  turn?: number;
+}
+
+/** 一次性阶段：掉到 pct 以下时触发，带可选的召唤 */
+export interface BossFrag {
+  id: string;
+  count: number;
+  hpRatio: number;
+  spreadMin?: number;
+  spreadMax?: number;
+}
+export interface BossStageDef {
+  pct: number;
+  mark: string;
+  frag?: BossFrag;
+  text?: string;
+  color?: string;
+  shake?: number;
+}
+export interface BossArmorDef {
+  pctBelow?: number;
+  ageAbove?: number;
+  dmgTakenMul?: number;
+  brokenBy?: string;
+}
+export interface BossRageDef {
+  pctBelow?: number;
+  ageAbove?: number;
+  onGate?: boolean;
+}
+export interface BossDrainDef {
+  radius?: number;
+  time?: number;
+  gap?: number;
+  dmgMul?: number;
+  healMul?: number;
+}
+export interface BossBurrowDef {
+  telegraph?: number;
+  dmgMul?: number;
+  radius?: number;
+}
+
 export interface EnemyDef {
   id: string;
   name: string;
@@ -41,6 +111,13 @@ export interface EnemyDef {
   behavior: string;
   minWave: number;
   type?: string;
+  weakness?: string[];
+  moves?: BossMove[];
+  stages?: BossStageDef[];
+  armor?: BossArmorDef;
+  rage?: BossRageDef;
+  drain?: BossDrainDef;
+  burrow?: BossBurrowDef;
   [k: string]: any;
 }
 
