@@ -1,6 +1,6 @@
 import { Input } from "./core/input";
 import { createLoop } from "./core/loop";
-import { WORLD_H, WORLD_W, World } from "./game/world";
+import { VIEW_H, VIEW_W, World } from "./game/world";
 import { drawWorld } from "./render/draw";
 import { drawHud } from "./render/hud";
 import { drawShop, hitTest } from "./render/shop-ui";
@@ -29,9 +29,10 @@ function resize(): void {
   cssH = window.innerHeight;
   canvas.width = Math.round(cssW * dpr);
   canvas.height = Math.round(cssH * dpr);
-  scale = Math.min(cssW / WORLD_W, cssH / WORLD_H);
-  offX = (cssW - WORLD_W * scale) / 2;
-  offY = (cssH - WORLD_H * scale) / 2;
+  // canvas 只负责视野那一块，世界比视野大，平移交给 drawWorld 里的相机
+  scale = Math.min(cssW / VIEW_W, cssH / VIEW_H);
+  offX = (cssW - VIEW_W * scale) / 2;
+  offY = (cssH - VIEW_H * scale) / 2;
 }
 
 resize();

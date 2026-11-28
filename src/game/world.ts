@@ -31,8 +31,12 @@ import type {
   WeaponInstance,
 } from "../types";
 
-export const WORLD_W = 1280;
-export const WORLD_H = 720;
+/** 视野尺寸：canvas 逻辑分辨率，相机只会显示这一块 */
+export const VIEW_W = 1280;
+export const VIEW_H = 720;
+/** 世界尺寸：比视野大一号，相机跟随玩家，远处也还有地方可跑 */
+export const WORLD_W = 2400;
+export const WORLD_H = 1350;
 /** 一局打多少劫。M1 做 8 波验手感，M3 放长到 20 波走完整五层境界 */
 export const LAST_WAVE = 20;
 
@@ -58,8 +62,10 @@ function angleDiff(a: number, b: number): number {
   return d;
 }
 
-/** 灵石/灵果的吸引半径与速度区间（低于玩家移速会永远吃不到） */
-const LURE_R = 280;
+/** 灵石/灵果的吸引半径与速度区间。半径收在贴身一圈：不主动走过去就吃不到 */
+const LURE_R = 110;
+/** 灵石在场上的寿命（秒），过期就碎掉，逼玩家回头拿 */
+const LOOT_LIFE = 14;
 const LURE_MIN = 380;
 const LURE_MAX = 1200;
 
@@ -120,6 +126,9 @@ export class World {
   bossShots: BossShot[] = [];
   /** 三才剑等待结算的后两段 */
   pending: PendingHit[] = [];
+
+  /** 相机左上角世界坐标：只影响渲染与指针换算 */
+  cam = { x: 0, y: 0 };
   /** 诛仙剑落下的剑阵 */
   arrays: SwordArray[] = [];
 
@@ -201,6 +210,7 @@ export class World {
     };
     this.recomputeStats();
     this.player.hp = this.stats.maxHp;
+    this.snapCamera();
 
     const startId = this.charDef.startWeapon;
     if (start && startId) {
@@ -557,6 +567,7 @@ export class World {
       return;
     }
     this.shake = Math.max(0, this.shake - dt * 40);
+    this.updateCamera(dt);
 
     if (this.phase !== "wave") return;
 
@@ -580,9 +591,10 @@ export class World {
       p.faceY = dir.y;
       p.x += dir.x * p.speed * dt;
       p.y += dir.y * p.speed * dt;
-      p.x = clamp(p.x, p.r + 6, WORLD_W - p.r - 6);
-      p.y = clamp(p.y, p.r + 6, WORLD_H - p.r - 6);
     }
+    // 边界夹取放在移动块外：任何原因被推出世界都会被拉回来
+    p.x = clamp(p.x, p.r + 6, WORLD_W - p.r - 6);
+    p.y = clamp(p.y, p.r + 6, WORLD_H - p.r - 6);
 
     this.timeLeft -= dt;
     if (this.timeLeft <= 0) {
@@ -617,6 +629,21 @@ export class World {
     this.enemies = this.enemies.filter((e) => e.hp > 0);
   }
 
+  /** 相机直接贴到玩家（切波/重开时不想要滑动感） */
+  private snapCamera(): void {
+    this.cam.x = clamp(this.player.x - VIEW_W / 2, 0, WORLD_W - VIEW_W);
+    this.cam.y = clamp(this.player.y - VIEW_H / 2, 0, WORLD_H - VIEW_H);
+  }
+
+  /** 相机跟随：留一点延迟，走位时画面才不会钉死在角色身上 */
+  private updateCamera(dt: number): void {
+    const tx = clamp(this.player.x - VIEW_W / 2, 0, WORLD_W - VIEW_W);
+    const ty = clamp(this.player.y - VIEW_H / 2, 0, WORLD_H - VIEW_H);
+    const k = Math.min(1, dt * 9);
+    this.cam.x += (tx - this.cam.x) * k;
+    this.cam.y += (ty - this.cam.y) * k;
+  }
+
   private updateSpawn(dt: number): void {
     const cfg = this.waveCfg;
     if (!cfg) return;
@@ -637,25 +664,47 @@ export class World {
   private spawnOne(cfg: WaveDef): void {
     const id = pickWeighted(cfg.pool);
 
-    const M = 48;
+    // 环生成：优先在视野矩形之外（屏幕外走两步再进来），
+    // 玩家贴边时退化成一圈 430+ 的远点，最后兜底朝世界中心
+    const p = this.player;
+    const px = p.x;
+    const py = p.y;
     let x = 0;
     let y = 0;
-    for (let attempt = 0; attempt < 6; attempt++) {
-      const side = randInt(0, 3);
-      if (side === 0) {
-        x = rand(0, WORLD_W);
-        y = -M;
-      } else if (side === 1) {
-        x = WORLD_W + M;
-        y = rand(0, WORLD_H);
-      } else if (side === 2) {
-        x = rand(0, WORLD_W);
-        y = WORLD_H + M;
-      } else {
-        x = -M;
-        y = rand(0, WORLD_H);
-      }
-      if (dist(x, y, this.player.x, this.player.y) > 260) break;
+    let found = false;
+    const inView = (tx: number, ty: number) =>
+      Math.abs(tx - px) < VIEW_W / 2 + 20 && Math.abs(ty - py) < VIEW_H / 2 + 20;
+    const valid = (tx: number, ty: number) =>
+      tx > 40 && tx < WORLD_W - 40 && ty > 40 && ty < WORLD_H - 40;
+
+    for (let i = 0; i < 14 && !found; i++) {
+      const ang = rand(0, Math.PI * 2);
+      const d = rand(470, 780);
+      const tx = px + Math.cos(ang) * d;
+      const ty = py + Math.sin(ang) * d;
+      if (!valid(tx, ty) || inView(tx, ty)) continue;
+      x = tx;
+      y = ty;
+      found = true;
+    }
+    // 贴边时再放宽：只要离玩家够远，允许在视野内生成
+    for (let i = 0; i < 14 && !found; i++) {
+      const ang = rand(0, Math.PI * 2);
+      const d = rand(430, 780);
+      const tx = px + Math.cos(ang) * d;
+      const ty = py + Math.sin(ang) * d;
+      if (!valid(tx, ty)) continue;
+      x = tx;
+      y = ty;
+      found = true;
+    }
+    if (!found) {
+      const ax = WORLD_W / 2 - px;
+      const ay = WORLD_H / 2 - py;
+      const al = Math.hypot(ax, ay) || 1;
+      const d = Math.min(520, al);
+      x = clamp(px + (ax / al) * d, 40, WORLD_W - 40);
+      y = clamp(py + (ay / al) * d, 40, WORLD_H - 40);
     }
 
     this.spawnAt(id, x, y);
@@ -1379,11 +1428,12 @@ export class World {
         vy: 0,
         value: 12,
         spin: 0,
+        life: LOOT_LIFE,
       });
     }
 
     // 灵石面值随劫数走：20 波长局里后期一件玄品要 90+，面值还停在 1 就永远买不起
-    const gem = 1 + Math.floor((this.wave - 1) / 5);
+    const gem = 1 + Math.floor((this.wave - 1) / 4);
     const drops = e.boss ? 10 : e.def.radius >= 22 ? 2 : 1;
     for (let i = 0; i < drops; i++) {
       this.loots.push({
@@ -1395,6 +1445,7 @@ export class World {
         vy: 0,
         value: gem,
         spin: rand(0, Math.PI * 2),
+        life: LOOT_LIFE,
       });
     }
   }
@@ -1406,11 +1457,14 @@ export class World {
     const grow = Math.pow(1 + BALANCE.enemy.hpGrowthPerWave, this.wave - 1);
     const hp = BALANCE.enemy.hpBase * def.hpMul * grow;
 
+    const bx = clamp(this.player.x, 260, WORLD_W - 260);
+    const by = clamp(this.player.y - 300, 200, WORLD_H - 200);
+
     this.bossSpawned = true;
     this.enemies.push({
       def,
-      x: WORLD_W / 2,
-      y: 200,
+      x: bx,
+      y: by,
       r: def.radius,
       hp,
       maxHp: hp,
@@ -1441,16 +1495,16 @@ export class World {
 
     this.shake = Math.max(this.shake, 16);
     this.bursts.push({
-      x: WORLD_W / 2,
-      y: 200,
+      x: bx,
+      y: by,
       r: 190,
       life: 0.65,
       maxLife: 0.65,
       color: "rgba(226,192,105,0.65)",
     });
     this.floaters.push({
-      x: WORLD_W / 2,
-      y: 300,
+      x: bx,
+      y: by + 90,
       vy: -26,
       text: `劫主降临 · ${def.name}`,
       color: "#e8c877",
@@ -1833,6 +1887,7 @@ export class World {
     const lureR = LURE_R * (1 + (this.stats.harvesting ?? 0) / 100);
     for (const l of this.loots) {
       l.spin += dt * 4;
+      if (l.life !== undefined) l.life -= dt;
       const dx = p.x - l.x;
       const dy = p.y - l.y;
       const d = Math.hypot(dx, dy) || 1;
@@ -1883,7 +1938,9 @@ export class World {
         l.value = 0;
       }
     }
-    this.loots = this.loots.filter((l) => l.value > 0);
+    this.loots = this.loots.filter(
+      (l) => l.value > 0 && (l.life === undefined || l.life > 0),
+    );
   }
 
   private updateFx(dt: number): void {

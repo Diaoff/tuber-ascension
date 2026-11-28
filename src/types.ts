@@ -75,6 +75,8 @@ export interface Loot {
   kind: "stone" | "fruit";
   /** 一旦进入吸引半径就永不解锁，玩家跑远也追 */
   lured: boolean;
+  /** 剩余寿命（秒）：归零就碎掉，过期前会闪烁 */
+  life?: number;
   x: number;
   y: number;
   vx: number;

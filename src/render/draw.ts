@@ -1,6 +1,6 @@
 import { TAU, easeOut } from "../core/util";
 import type { EnemyEntity } from "../types";
-import { WORLD_H, WORLD_W } from "../game/world";
+import { VIEW_H, VIEW_W, WORLD_H, WORLD_W } from "../game/world";
 import type { World } from "../game/world";
 
 const FONT = '"PingFang SC","Noto Sans SC","Hiragino Sans GB",sans-serif';
@@ -30,8 +30,11 @@ export function drawWorld(
     );
   }
 
-  drawBackground(ctx);
-  drawLoots(ctx, w);
+  // 相机：世界比视野大，把世界坐标平移成视野坐标
+  ctx.translate(-w.cam.x, -w.cam.y);
+
+  drawBackground(ctx, w);
+  drawLoots(ctx, w, time);
   drawTelegraphs(ctx, w, time);
   drawSwordArrays(ctx, w);
   drawBursts(ctx, w);
@@ -46,36 +49,34 @@ export function drawWorld(
   ctx.restore();
 }
 
-function drawBackground(ctx: CanvasRenderingContext2D): void {
-  const g = ctx.createRadialGradient(
-    WORLD_W / 2,
-    WORLD_H / 2,
-    60,
-    WORLD_W / 2,
-    WORLD_H / 2,
-    760,
-  );
+function drawBackground(ctx: CanvasRenderingContext2D, w: World): void {
+  const cx = w.cam.x + VIEW_W / 2;
+  const cy = w.cam.y + VIEW_H / 2;
+  const g = ctx.createRadialGradient(cx, cy, 60, cx, cy, 900);
   g.addColorStop(0, "#1a2229");
   g.addColorStop(1, C.bgEdge);
   ctx.fillStyle = g;
-  ctx.fillRect(0, 0, WORLD_W, WORLD_H);
+  ctx.fillRect(w.cam.x - 2, w.cam.y - 2, VIEW_W + 4, VIEW_H + 4);
 
+  // 网格跟着相机走：只画视野里能看见的那几十条
   ctx.strokeStyle = C.grid;
   ctx.lineWidth = 1;
   ctx.beginPath();
-  for (let x = 0; x <= WORLD_W; x += 64) {
-    ctx.moveTo(x, 0);
-    ctx.lineTo(x, WORLD_H);
+  const gx0 = Math.floor(w.cam.x / 64) * 64;
+  const gy0 = Math.floor(w.cam.y / 64) * 64;
+  for (let x = gx0; x <= w.cam.x + VIEW_W; x += 64) {
+    ctx.moveTo(x, w.cam.y);
+    ctx.lineTo(x, w.cam.y + VIEW_H);
   }
-  for (let y = 0; y <= WORLD_H; y += 64) {
-    ctx.moveTo(0, y);
-    ctx.lineTo(WORLD_W, y);
+  for (let y = gy0; y <= w.cam.y + VIEW_H; y += 64) {
+    ctx.moveTo(w.cam.x, y);
+    ctx.lineTo(w.cam.x + VIEW_W, y);
   }
   ctx.stroke();
 
-  // 场地边框
+  // 世界边界：只有跑到地图角落才看得见
   ctx.strokeStyle = C.wall;
-  ctx.lineWidth = 2;
+  ctx.lineWidth = 3;
   ctx.strokeRect(10, 10, WORLD_W - 20, WORLD_H - 20);
 
   // 四角印记
@@ -208,8 +209,23 @@ function drawMinions(ctx: CanvasRenderingContext2D, w: World, time: number): voi
   }
 }
 
-function drawLoots(ctx: CanvasRenderingContext2D, w: World): void {
+function drawLoots(ctx: CanvasRenderingContext2D, w: World, time: number): void {
   for (const l of w.loots) {
+    // 灵石会过期：最后 3 秒闪烁、缩小，提醒「再不回去就没了」
+    let fadeA = 1;
+    let sc = 1;
+    if (l.life !== undefined && l.life < 3) {
+      fadeA = 0.45 + 0.55 * Math.abs(Math.sin(time * 9));
+      sc = 0.72 + 0.28 * (l.life / 3);
+    }
+    ctx.save();
+    ctx.globalAlpha = fadeA;
+    if (sc !== 1) {
+      ctx.translate(l.x, l.y);
+      ctx.scale(sc, sc);
+      ctx.translate(-l.x, -l.y);
+    }
+
     if (l.kind === "fruit") {
       const g2 = ctx.createRadialGradient(l.x, l.y, 0, l.x, l.y, 18);
       g2.addColorStop(0, "rgba(232,120,110,0.6)");
@@ -234,6 +250,7 @@ function drawLoots(ctx: CanvasRenderingContext2D, w: World): void {
       ctx.moveTo(l.x, l.y - 7);
       ctx.lineTo(l.x + 3, l.y - 12);
       ctx.stroke();
+      ctx.restore();
       continue;
     }
 
@@ -267,6 +284,7 @@ function drawLoots(ctx: CanvasRenderingContext2D, w: World): void {
     ctx.lineTo(-5, 0);
     ctx.closePath();
     ctx.fill();
+    ctx.restore();
     ctx.restore();
   }
 }

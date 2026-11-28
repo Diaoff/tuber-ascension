@@ -2,7 +2,13 @@
  * 无头逻辑仿真：不依赖浏览器，验证波次推进、敌人生成、伤害与存活。
  * 用法：npm run sim [kite|engage|mixed]
  */
-import { World } from "../.sim/world.mjs";
+import { World, WORLD_W, WORLD_H } from "../.sim/world.mjs";
+
+// 场地中心：世界放大后不能再写死 640×360，否则 AI 一头撞向左上角
+const CX = WORLD_W / 2;
+const CY = WORLD_H / 2;
+const MARGIN_X = 90;
+const MARGIN_Y = 80;
 
 const DT = 1 / 60;
 const MODE = process.argv[2] || "kite";
@@ -37,8 +43,8 @@ function decide(w) {
     const rx = p.x - nearest.x;
     const ry = p.y - nearest.y;
     const rl = Math.hypot(rx, ry) || 1;
-    const toCenterX = 640 - p.x;
-    const toCenterY = 360 - p.y;
+    const toCenterX = CX - p.x;
+    const toCenterY = CY - p.y;
     dx = (rx / rl) * 0.55 + toCenterX * 0.0035;
     dy = (ry / rl) * 0.55 + toCenterY * 0.0035;
     if (nd < 160) {
@@ -57,17 +63,17 @@ function decide(w) {
       dx = -ay / al;
       dy = ax / al;
     }
-    dx += (640 - p.x) * 0.002;
-    dy += (360 - p.y) * 0.002;
+    dx += (CX - p.x) * 0.002;
+    dy += (CY - p.y) * 0.002;
   }
 
   const l = Math.hypot(dx, dy) || 1;
   dx /= l;
   dy /= l;
   // 贴墙时强制回中心
-  if (p.x < 90 || p.x > 1190 || p.y < 80 || p.y > 640) {
-    dx = (640 - p.x) * 0.01;
-    dy = (360 - p.y) * 0.01;
+  if (p.x < MARGIN_X || p.x > WORLD_W - MARGIN_X || p.y < MARGIN_Y || p.y > WORLD_H - MARGIN_Y) {
+    dx = (CX - p.x) * 0.01;
+    dy = (CY - p.y) * 0.01;
     const bl = Math.hypot(dx, dy) || 1;
     dx /= bl;
     dy /= bl;
