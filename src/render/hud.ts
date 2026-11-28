@@ -34,6 +34,7 @@ export function drawHud(ctx: CanvasRenderingContext2D, w: World, time: number): 
   drawHealth(ctx, w);
   drawWeapons(ctx, w);
   drawWaveInfo(ctx, w, time);
+  drawBossBar(ctx, w);
   drawMaterial(ctx, w);
   drawDebug(ctx, w);
   drawHint(ctx, w, time);
@@ -88,6 +89,49 @@ function drawWaveInfo(ctx: CanvasRenderingContext2D, w: World, time: number): vo
   ctx.fillStyle = t <= 5 ? "#e8836f" : "rgba(232,226,214,0.95)";
   ctx.fillText(t > 0 ? String(t) : "劫 过", 0, 0);
   ctx.restore();
+}
+
+/** 劫主血条：贴屏幕最上沿的一条，文字内嵌，不遮挡战场 */
+function drawBossBar(ctx: CanvasRenderingContext2D, w: World): void {
+  const boss = w.enemies.find((e) => e.boss && e.hp > 0);
+  if (!boss) return;
+
+  const bw = 780;
+  const bh = 16;
+  const x = (WORLD_W - bw) / 2;
+  const y = 6;
+  const ratio = Math.max(0, boss.hp / boss.maxHp);
+  const b = boss.boss!;
+
+  ctx.fillStyle = "rgba(0,0,0,0.55)";
+  roundRect(ctx, x, y, bw, bh, 3);
+  ctx.fill();
+
+  const g = ctx.createLinearGradient(x, 0, x + bw, 0);
+  g.addColorStop(0, "#8d6c26");
+  g.addColorStop(0.55, "#d8b55a");
+  g.addColorStop(1, "#e8836f");
+  ctx.fillStyle = g;
+  roundRect(ctx, x + 1, y + 1, Math.max(0, (bw - 2) * ratio), bh - 2, 2);
+  ctx.fill();
+
+  ctx.textBaseline = "middle";
+  ctx.textAlign = "left";
+  ctx.font = `700 12px ${FONT}`;
+  ctx.fillStyle = "#241d10";
+  ctx.fillText(`劫主 · ${boss.def.name}`, x + 10, y + bh / 2 + 1);
+
+  ctx.textAlign = "right";
+  if (b.armored) {
+    ctx.fillStyle = "#3d3524";
+    ctx.fillText("骨甲 · 需火破", x + bw - 10, y + bh / 2 + 1);
+  } else if (b.raged) {
+    ctx.fillStyle = "#6a1e18";
+    ctx.fillText("狂暴", x + bw - 10, y + bh / 2 + 1);
+  } else {
+    ctx.fillStyle = "#3d3524";
+    ctx.fillText(`${Math.floor(boss.hp)} / ${Math.round(boss.maxHp)}`, x + bw - 10, y + bh / 2 + 1);
+  }
 }
 
 function drawMaterial(ctx: CanvasRenderingContext2D, w: World): void {

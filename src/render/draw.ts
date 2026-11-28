@@ -32,9 +32,11 @@ export function drawWorld(
 
   drawBackground(ctx);
   drawLoots(ctx, w);
+  drawTelegraphs(ctx, w, time);
   drawBursts(ctx, w);
   for (const e of w.enemies) drawEnemy(ctx, e, time);
   drawProjectiles(ctx, w);
+  drawBossShots(ctx, w, time);
   drawMinions(ctx, w, time);
   drawSlashes(ctx, w);
   drawPlayer(ctx, w, time);
@@ -268,11 +270,201 @@ function drawLoots(ctx: CanvasRenderingContext2D, w: World): void {
   }
 }
 
+/** 骨刺预警：地面上收缩的红圈 */
+function drawTelegraphs(ctx: CanvasRenderingContext2D, w: World, time: number): void {
+  for (const e of w.enemies) {
+    const t = e.boss?.tele;
+    if (!t) continue;
+    const k = Math.max(0, t.t / t.max);
+    const r = t.r * (0.35 + 0.65 * k);
+
+    ctx.save();
+    const g = ctx.createRadialGradient(t.x, t.y, 0, t.x, t.y, t.r);
+    g.addColorStop(0, "rgba(210,90,80,0.20)");
+    g.addColorStop(0.75, "rgba(210,90,80,0.10)");
+    g.addColorStop(1, "rgba(210,90,80,0)");
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(t.x, t.y, t.r, 0, TAU);
+    ctx.fill();
+
+    ctx.strokeStyle = "rgba(226,120,110,0.85)";
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(t.x, t.y, r, 0, TAU);
+    ctx.stroke();
+
+    // 内圈闪烁
+    const pulse = 0.4 + Math.sin(time * 14) * 0.25;
+    ctx.strokeStyle = `rgba(255,180,160,${pulse})`;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(t.x, t.y, t.r * 0.9, 0, TAU);
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
+function drawBossShots(ctx: CanvasRenderingContext2D, w: World, time: number): void {
+  for (const s of w.bossShots) {
+    const g = ctx.createRadialGradient(s.x, s.y, 0, s.x, s.y, 18);
+    g.addColorStop(0, "rgba(190,255,225,0.75)");
+    g.addColorStop(1, "rgba(120,220,180,0)");
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, 18, 0, TAU);
+    ctx.fill();
+
+    // 尾迹
+    const sp = Math.hypot(s.vx, s.vy) || 1;
+    const tx = s.x - (s.vx / sp) * 22;
+    const ty = s.y - (s.vy / sp) * 22;
+    const tg = ctx.createLinearGradient(tx, ty, s.x, s.y);
+    tg.addColorStop(0, "rgba(140,230,190,0)");
+    tg.addColorStop(1, "rgba(140,230,190,0.55)");
+    ctx.strokeStyle = tg;
+    ctx.lineWidth = 7;
+    ctx.beginPath();
+    ctx.moveTo(tx, ty);
+    ctx.lineTo(s.x, s.y);
+    ctx.stroke();
+
+    ctx.fillStyle = "rgba(140,230,190,0.95)";
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, s.r, 0, TAU);
+    ctx.fill();
+
+    ctx.fillStyle = "rgba(30,70,55,0.8)";
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, s.r * 0.45, 0, TAU);
+    ctx.fill();
+    void time;
+  }
+}
+
+function drawBoss(ctx: CanvasRenderingContext2D, e: EnemyEntity, time: number): void {
+  const b = e.boss!;
+  const r = e.r;
+  const introK = Math.min(1, 1 - b.intro / 1.4);
+  const scale = (0.7 + 0.3 * easeOut(introK)) * 1.3;
+
+  ctx.save();
+  ctx.translate(e.x, e.y);
+
+  // 地面阴影
+  ctx.globalAlpha = 0.35;
+  ctx.fillStyle = "#000";
+  ctx.beginPath();
+  ctx.ellipse(0, r * 0.8, r * 1.05, r * 0.42, 0, 0, TAU);
+  ctx.fill();
+  ctx.globalAlpha = 1;
+
+  ctx.scale(scale, scale);
+
+  // 骨甲：外圈六段骨板，比整圈更像护甲
+  if (b.armored) {
+    ctx.strokeStyle = "rgba(236,232,218,0.85)";
+    ctx.lineWidth = 6;
+    for (let i = 0; i < 6; i++) {
+      const a0 = (i / 6) * TAU + 0.12;
+      ctx.beginPath();
+      ctx.arc(0, 0, r + 9, a0, a0 + TAU / 6 - 0.24);
+      ctx.stroke();
+    }
+  }
+
+  // 狂暴红晕
+  if (b.raged) {
+    const g = ctx.createRadialGradient(0, 0, r * 0.6, 0, 0, r * 1.6);
+    g.addColorStop(0, "rgba(226,90,80,0.35)");
+    g.addColorStop(1, "rgba(226,90,80,0)");
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 1.6, 0, TAU);
+    ctx.fill();
+  }
+
+  // 骷髅头
+  ctx.fillStyle = e.flash > 0 ? "#fff4e2" : "#d9d2bd";
+  ctx.beginPath();
+  ctx.ellipse(0, 0, r, r * 1.05, 0, 0, TAU);
+  ctx.fill();
+
+  // 下颌
+  ctx.fillStyle = e.flash > 0 ? "#fff4e2" : "#c9c1aa";
+  ctx.beginPath();
+  ctx.roundRect(-r * 0.55, r * 0.35, r * 1.1, r * 0.55, 6);
+  ctx.fill();
+
+  // 颧骨阴影
+  ctx.fillStyle = "rgba(150,140,120,0.35)";
+  ctx.beginPath();
+  ctx.ellipse(0, r * 0.26, r * 0.7, r * 0.18, 0, 0, TAU);
+  ctx.fill();
+
+  // 眼窝（深陷）
+  for (const sx of [-1, 1]) {
+    ctx.fillStyle = "rgba(120,112,96,0.55)";
+    ctx.beginPath();
+    ctx.ellipse(sx * r * 0.36, -r * 0.12, r * 0.3, r * 0.34, 0, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = "rgba(22,18,16,0.97)";
+    ctx.beginPath();
+    ctx.ellipse(sx * r * 0.36, -r * 0.1, r * 0.24, r * 0.28, 0, 0, TAU);
+    ctx.fill();
+  }
+
+  // 鼻窝：倒三角
+  ctx.fillStyle = "rgba(30,26,22,0.9)";
+  ctx.beginPath();
+  ctx.moveTo(0, r * 0.06);
+  ctx.lineTo(r * 0.11, r * 0.24);
+  ctx.lineTo(-r * 0.11, r * 0.24);
+  ctx.closePath();
+  ctx.fill();
+  // 眼火
+  const glow = b.raged ? "rgba(255,120,90,1)" : "rgba(140,220,190,1)";
+  for (const sx of [-1, 1]) {
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(sx * r * 0.36, -r * 0.1, r * 0.09, 0, TAU);
+    ctx.fill();
+  }
+
+  // 牙
+  ctx.strokeStyle = "rgba(60,54,46,0.55)";
+  ctx.lineWidth = 2;
+  for (let i = -2; i <= 2; i++) {
+    ctx.beginPath();
+    ctx.moveTo(i * r * 0.18, r * 0.42);
+    ctx.lineTo(i * r * 0.18, r * 0.68);
+    ctx.stroke();
+  }
+
+  // 头顶骨冠
+  ctx.fillStyle = "rgba(200,192,170,0.9)";
+  for (let i = -2; i <= 2; i++) {
+    ctx.beginPath();
+    ctx.moveTo(i * r * 0.3 - 5, -r * 0.9);
+    ctx.lineTo(i * r * 0.3, -r * 1.12);
+    ctx.lineTo(i * r * 0.3 + 5, -r * 0.9);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  ctx.restore();
+  void time;
+}
+
 function drawEnemy(
   ctx: CanvasRenderingContext2D,
   e: EnemyEntity,
   time: number,
 ): void {
+  if (e.boss) {
+    drawBoss(ctx, e, time);
+    return;
+  }
   const k = Math.min(1, e.spawnT / 0.3);
   const scale = 0.55 + 0.45 * easeOut(k);
   const squash = 1 + Math.sin(e.wobble) * 0.06;

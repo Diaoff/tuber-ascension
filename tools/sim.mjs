@@ -116,6 +116,11 @@ function run() {
   let markKills = 0;
   let markTime = 0;
   let waveBudget = 0;
+  let bossSeen = false;
+  let bossEnd = null;
+  let bossLow = Infinity;
+  let bossKillFlag = false;
+  const bossLog = [];
 
   while (t < 300 && w.phase !== "dead" && w.phase !== "win") {
     if (w.phase === "shop") {
@@ -126,6 +131,22 @@ function run() {
     }
     w.update(DT, decide(w));
     t += DT;
+
+    const boss = w.enemies.find((e) => e.boss);
+    if (boss && boss.hp > 0) {
+      if (!bossSeen) {
+        bossSeen = true;
+        bossLog.push(`t=${t.toFixed(1)}s 劫主现身 hp=${Math.round(boss.hp)}`);
+      }
+      bossLow = Math.min(bossLow, boss.hp);
+    } else if (bossSeen && bossEnd === null) {
+      bossEnd = t;
+      if (w.phase === "shop" || w.phase === "win") {
+        bossLog.push(`t=${t.toFixed(1)}s 劫主遁走（波结束清场，残命 ${Math.round(bossLow)}）`);
+      } else {
+        bossLog.push(`t=${t.toFixed(1)}s 劫主伏诛（残命 ${Math.round(bossLow)}→0）`);
+      }
+    }
 
     if (w.wave !== lastWave || w.phase !== lastPhase) {
       rows.push({
@@ -142,10 +163,10 @@ function run() {
       lastPhase = w.phase;
     }
   }
-  return { w, t, rows };
+  return { w, t, rows, bossLog, bossSeen, bossEnd, bossLow };
 }
 
-const { w, t, rows } = run();
+const { w, t, rows, bossLog, bossSeen, bossEnd, bossLow } = run();
 
 console.log(`\n策略 ${MODE}`);
 console.log("波次  阶段   本段秒  击杀  剩余气血  均伤DPS");
@@ -163,4 +184,6 @@ console.log(
   `\n结果：${w.phase} | 用时 ${t.toFixed(1)}s | 击杀 ${w.kills} | 灵石 ${w.material} | 波次 ${w.wave} | 法宝 ${w.weapons.length} 件` ,
 );
 if (bought.length) console.log(`购得：${bought.join("、")}`);
+if (bossLog.length) console.log(`劫主：${bossLog.join(" / ")}`);
+else console.log("劫主：本局未触发");
 console.log(`最终法宝：${w.weapons.map((x) => `${x.def.name}(${x.def.damage.toFixed(0)})`).join("、")}`);

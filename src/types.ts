@@ -17,7 +17,21 @@ export interface Player {
   moveY: number;
 }
 
+/** 劫主专用状态（普通妖物为 undefined） */
+export interface BossCtrl {
+  cd: number;
+  /** 骨刺预警圈 */
+  tele: { x: number; y: number; r: number; t: number; max: number } | null;
+  pattern: string;
+  raged: boolean;
+  armored: boolean;
+  /** 出场演出计时 */
+  intro: number;
+  castCount: number;
+}
+
 export interface EnemyEntity {
+  boss?: BossCtrl;
   def: EnemyDef;
   x: number;
   y: number;
@@ -93,6 +107,8 @@ export interface Projectile {
   maxLife: number;
   hit: Set<EnemyEntity>;
   explodeRadius: number;
+  /** 伤害属性，用于劫主骨甲的「火可破」判定 */
+  element: string;
   color: string;
   /** 环形音波用 */
   radius: number;
@@ -101,6 +117,18 @@ export interface Projectile {
   tx: number;
   ty: number;
   speed: number;
+}
+
+/** 劫主弹幕（鬼火） */
+export interface BossShot {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  r: number;
+  damage: number;
+  life: number;
+  maxLife: number;
 }
 
 export interface Minion {

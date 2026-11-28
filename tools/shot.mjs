@@ -55,10 +55,42 @@ if (process.env.SHOP === "1") {
   await page.waitForTimeout(700);
 }
 if (forceWave) {
-  await page.waitForTimeout(400);
+  // HMR 首次连接会推一次重载，必须等它落下再改世界状态
+  await page.waitForTimeout(2200);
   await page.evaluate((n) => window.__world.startWave(n), forceWave);
+  await page.waitForTimeout(500);
+  const chk = await page.evaluate(() => ({
+    wave: window.__world.wave,
+    phase: window.__world.phase,
+    enemies: window.__world.enemies.length,
+  }));
+  console.log("FORCE ->", JSON.stringify(chk));
 }
-await page.waitForTimeout(Math.max(0, wait - 1600));
+// BOSS=1：强制第 5 波、玩家不死、可指定劫主血量百分比（BOSSHPP）
+if (process.env.BOSS === "1") {
+  await page.waitForTimeout(2200);
+  await page.evaluate(() => {
+    const w = window.__world;
+    w.damagePlayer = () => {};
+    w.startWave(5);
+    w.bossTimer = 0.4;
+  });
+  await page.waitForTimeout(2600);
+  const pct = Number(process.env.BOSSHPP || "100");
+  await page.evaluate((p) => {
+    const w = window.__world;
+    const b = w.enemies.find((e) => e.boss);
+    if (b) b.hp = b.maxHp * (p / 100);
+  }, pct);
+  const chk = await page.evaluate(() => {
+    const w = window.__world;
+    const b = w.enemies.find((e) => e.boss);
+    return { boss: !!b, hp: b ? Math.round(b.hp) : 0, shots: w.bossShots.length };
+  });
+  console.log("BOSS ->", JSON.stringify(chk));
+}
+
+await page.waitForTimeout(Math.max(0, wait - 2700));
 if (holdKey) {
   await page.keyboard.down(holdKey);
   await page.waitForTimeout(1200);

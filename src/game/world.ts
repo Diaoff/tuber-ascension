@@ -10,6 +10,7 @@ import type { WaveDef, WeaponDef } from "../config";
 import { clamp, dist, pickWeighted, rand, randInt } from "../core/util";
 import { createShop, fillShop, shopSlotCount } from "./shop";
 import type {
+  BossShot,
   EnemyEntity,
   Floater,
   Loot,
@@ -44,6 +45,9 @@ const TIER_SUFFIX: Record<number, string> = {
 };
 const MERGE_MAX_TIER = 5;
 
+/** 劫主出场延迟（秒）：先清一波小妖再压上来 */
+const BOSS_INTRO_DELAY = 8;
+
 export interface Burst {
   x: number;
   y: number;
@@ -75,6 +79,7 @@ export class World {
   projectiles: Projectile[] = [];
   minions: Minion[] = [];
   bursts: Burst[] = [];
+  bossShots: BossShot[] = [];
 
   shop: ShopState = createShop();
   shopTip = "";
@@ -84,6 +89,8 @@ export class World {
   private spawned = 0;
   private spawnTimer = 0;
   private hitStop = 0;
+  private bossTimer = 0;
+  private bossSpawned = false;
   shake = 0;
 
   constructor() {
@@ -106,6 +113,7 @@ export class World {
     this.projectiles = [];
     this.minions = [];
     this.bursts = [];
+    this.bossShots = [];
     this.weapons = [];
     this.spawned = 0;
     this.spawnTimer = 0;
@@ -249,6 +257,9 @@ export class World {
     this.enemies = [];
     this.projectiles = [];
     this.minions = [];
+    this.bossShots = [];
+    this.bossTimer = cfg.boss ? BOSS_INTRO_DELAY : 0;
+    this.bossSpawned = false;
   }
 
   private endWave(): void {
@@ -377,9 +388,18 @@ export class World {
     }
 
     this.updateSpawn(dt);
+
+    if (this.bossTimer > 0) {
+      this.bossTimer -= dt;
+      if (this.bossTimer <= 0 && !this.bossSpawned && this.waveCfg?.boss) {
+        this.spawnBoss(this.waveCfg.boss);
+      }
+    }
+
     for (const inst of this.weapons) this.updateWeapon(inst, dt);
     for (const e of this.enemies) this.updateEnemy(e, dt);
     this.updateProjectiles(dt);
+    this.updateBossShots(dt);
     this.updateMinions(dt);
     this.updateLoot(dt);
 
@@ -493,7 +513,7 @@ export class World {
   private meleeStrike(def: WeaponDef, target: EnemyEntity, aoe: boolean): void {
     const crit = this.rollCrit(def);
     const dmg = this.rollDamage(def, target, crit);
-    this.applyHit(target, dmg, crit);
+    this.applyHit(target, dmg, crit, def.element);
 
     this.slashes.push({
       x1: this.player.x,
@@ -512,7 +532,7 @@ export class World {
       for (const e of this.enemies) {
         if (e === target || e.hp <= 0) continue;
         if (dist(e.x, e.y, target.x, target.y) < radius + e.r) {
-          this.applyHit(e, dmg * 0.55, false);
+          this.applyHit(e, dmg * 0.55, false, def.element);
         }
       }
       this.bursts.push({
@@ -548,6 +568,7 @@ export class World {
       maxLife: 2,
       hit: new Set<EnemyEntity>(),
       explodeRadius: def.special?.radius ?? 60,
+      element: def.element,
       color: "#ff8a4b",
       radius: 0,
       growth: 0,
@@ -580,6 +601,7 @@ export class World {
       maxLife: 0.9,
       hit: new Set<EnemyEntity>(),
       explodeRadius: 0,
+      element: def.element,
       color: "#dff3ff",
       radius: 0,
       growth: 0,
@@ -608,6 +630,7 @@ export class World {
       maxLife: 0.34,
       hit: new Set<EnemyEntity>(),
       explodeRadius: 0,
+      element: def.element,
       color: "rgba(168,230,207,0.85)",
       radius: 18,
       growth: radius * 2.6,
@@ -685,7 +708,7 @@ export class World {
         for (const e of this.enemies) {
           if (e.hp <= 0 || p.hit.has(e)) continue;
           if (dist(p.x, p.y, e.x, e.y) < p.radius + e.r) {
-            this.applyHit(e, p.damage, p.crit);
+            this.applyHit(e, p.damage, p.crit, p.element);
             p.hit.add(e);
           }
         }
@@ -701,7 +724,7 @@ export class World {
       }
 
       if (p.kind === "shell" && dist(p.x, p.y, p.tx, p.ty) < 16) {
-        this.explodeAt(p.x, p.y, p.explodeRadius, p.damage, p.crit, p.hit);
+        this.explodeAt(p.x, p.y, p.explodeRadius, p.damage, p.crit, p.hit, p.element);
         p.life = 0;
         continue;
       }
@@ -709,11 +732,11 @@ export class World {
       for (const e of this.enemies) {
         if (e.hp <= 0 || p.hit.has(e)) continue;
         if (dist(p.x, p.y, e.x, e.y) < p.r + e.r) {
-          this.applyHit(e, p.damage, p.crit);
+          this.applyHit(e, p.damage, p.crit, p.element);
           p.hit.add(e);
 
           if (p.explodeRadius > 0) {
-            this.explodeAt(p.x, p.y, p.explodeRadius, p.damage, p.crit, p.hit);
+            this.explodeAt(p.x, p.y, p.explodeRadius, p.damage, p.crit, p.hit, p.element);
             p.life = 0;
             break;
           }
@@ -735,11 +758,12 @@ export class World {
     damage: number,
     crit: boolean,
     already: Set<EnemyEntity>,
+    element = "",
   ): void {
     for (const e of this.enemies) {
       if (e.hp <= 0 || already.has(e)) continue;
       if (dist(e.x, e.y, x, y) < radius + e.r) {
-        this.applyHit(e, damage * 0.8, crit);
+        this.applyHit(e, damage * 0.8, crit, element);
         already.add(e);
       }
     }
@@ -800,6 +824,7 @@ export class World {
         maxLife: 0.8,
         hit: new Set<EnemyEntity>(),
         explodeRadius: 0,
+        element: "spirit",
         color: "rgba(170,150,230,0.9)",
         radius: 0,
         growth: 0,
@@ -812,7 +837,10 @@ export class World {
 
   // ---------------------------------------------------------------- 命中
 
-  private applyHit(e: EnemyEntity, dmg: number, crit: boolean): void {
+  private applyHit(e: EnemyEntity, dmg: number, crit: boolean, element = ""): void {
+    // 骨甲：非火属性伤害减半（数据表 brokenBy: fire）
+    if (e.boss?.armored && element !== "fire") dmg *= 0.5;
+
     e.hp -= dmg;
     e.flash = 0.15;
     this.totalDamage += dmg;
@@ -820,7 +848,7 @@ export class World {
     const dx = e.x - this.player.x;
     const dy = e.y - this.player.y;
     const l = Math.hypot(dx, dy) || 1;
-    const kb = 150 * (18 / (e.r + 10));
+    const kb = e.boss ? 22 : 150 * (18 / (e.r + 10));
     e.kx += (dx / l) * kb;
     e.ky += (dy / l) * kb;
 
@@ -841,6 +869,28 @@ export class World {
   private killEnemy(e: EnemyEntity): void {
     this.kills += 1;
 
+    if (e.boss) {
+      this.shake = Math.max(this.shake, 22);
+      this.bursts.push({
+        x: e.x,
+        y: e.y,
+        r: 220,
+        life: 0.8,
+        maxLife: 0.8,
+        color: "rgba(226,192,105,0.7)",
+      });
+      this.floaters.push({
+        x: e.x,
+        y: e.y - 24,
+        vy: -20,
+        text: "劫主伏诛",
+        color: "#e8c877",
+        life: 2.2,
+        maxLife: 2.2,
+        size: 30,
+      });
+    }
+
     // 灵果：低概率掉落，拾取回血（Brotato 式回血口子）
     if (Math.random() < 0.3) {
       this.loots.push({
@@ -855,7 +905,7 @@ export class World {
       });
     }
 
-    const drops = e.def.radius >= 22 ? 2 : 1;
+    const drops = e.boss ? 10 : e.def.radius >= 22 ? 2 : 1;
     for (let i = 0; i < drops; i++) {
       this.loots.push({
         kind: "stone",
@@ -870,8 +920,231 @@ export class World {
     }
   }
 
+  // ---------------------------------------------------------------- 劫主
+
+  private spawnBoss(id: string): void {
+    const def = enemyById(id);
+    const grow = Math.pow(1 + BALANCE.enemy.hpGrowthPerWave, this.wave - 1);
+    const hp = BALANCE.enemy.hpBase * def.hpMul * grow;
+
+    this.bossSpawned = true;
+    this.enemies.push({
+      def,
+      x: WORLD_W / 2,
+      y: 200,
+      r: def.radius,
+      hp,
+      maxHp: hp,
+      speed: this.player.speed * def.speedMul * ENEMY_SPEED_SCALE,
+      damage: def.damage,
+      tags: def.tags,
+      flash: 0,
+      kx: 0,
+      ky: 0,
+      wobble: 0,
+      spawnT: 0.3,
+      boss: {
+        cd: 2.4,
+        tele: null,
+        pattern: "summon",
+        raged: false,
+        armored: false,
+        intro: 1.4,
+        castCount: 0,
+      },
+    });
+
+    this.shake = Math.max(this.shake, 16);
+    this.bursts.push({
+      x: WORLD_W / 2,
+      y: 200,
+      r: 190,
+      life: 0.65,
+      maxLife: 0.65,
+      color: "rgba(226,192,105,0.65)",
+    });
+    this.floaters.push({
+      x: WORLD_W / 2,
+      y: 300,
+      vy: -26,
+      text: `劫主降临 · ${def.name}`,
+      color: "#e8c877",
+      life: 2.4,
+      maxLife: 2.4,
+      size: 32,
+    });
+  }
+
+  private updateBoss(e: EnemyEntity, dt: number): void {
+    const b = e.boss!;
+    e.flash = Math.max(0, e.flash - dt);
+    e.wobble += dt * 2;
+    b.intro = Math.max(0, b.intro - dt);
+
+    const p = this.player;
+    const dx = p.x - e.x;
+    const dy = p.y - e.y;
+    const d = Math.hypot(dx, dy) || 1;
+
+    // 贴身压迫：卡在 95~130 之间，近战够得着、又不至于一直贴脸
+    if (b.intro <= 0 && !b.tele) {
+      if (d > 130) {
+        e.x += (dx / d) * e.speed * dt;
+        e.y += (dy / d) * e.speed * dt;
+      } else if (d < 95) {
+        e.x -= (dx / d) * e.speed * 0.6 * dt;
+        e.y -= (dy / d) * e.speed * 0.6 * dt;
+      }
+    }
+    e.x = clamp(e.x, e.r, WORLD_W - e.r);
+    e.y = clamp(e.y, e.r, WORLD_H - e.r);
+
+    const pct = e.hp / e.maxHp;
+    b.armored = pct <= 0.5;
+    b.raged = pct <= 0.35;
+
+    if (d < e.r + p.r && p.iframes <= 0) this.damagePlayer(e.damage);
+
+    // 骨刺预警落地
+    if (b.tele) {
+      b.tele.t -= dt;
+      if (b.tele.t <= 0) {
+        const t = b.tele;
+        this.bursts.push({
+          x: t.x,
+          y: t.y,
+          r: t.r,
+          life: 0.35,
+          maxLife: 0.35,
+          color: "rgba(226,160,140,0.7)",
+        });
+        this.shake = Math.max(this.shake, 10);
+        if (dist(p.x, p.y, t.x, t.y) < t.r + p.r && p.iframes <= 0) {
+          this.damagePlayer(e.damage);
+        }
+        b.tele = null;
+        b.cd = 1.4;
+      }
+      return;
+    }
+
+    if (b.intro > 0) return;
+
+    b.cd -= dt;
+    if (b.cd > 0) return;
+
+    b.castCount += 1;
+    let kind: "summon" | "spikes" | "barrage";
+    if (b.raged && b.castCount % 3 === 0) kind = "barrage";
+    else if (pct > 0.6) kind = "summon";
+    else if (b.castCount % 2 === 1) kind = "spikes";
+    else kind = "barrage";
+    b.pattern = kind;
+
+    if (kind === "summon") {
+      this.summonAdds(e, b.raged ? 3 : 2);
+      b.cd = b.raged ? 6 : 9;
+    } else if (kind === "spikes") {
+      b.tele = { x: p.x, y: p.y, r: 120, t: 1.0, max: 1.0 };
+      b.cd = b.raged ? 2.8 : 4;
+    } else {
+      this.fireBarrage(e, b.raged ? 16 : 10);
+      b.cd = b.raged ? 2.4 : 3.4;
+    }
+  }
+
+  private summonAdds(e: EnemyEntity, count: number): void {
+    const def = enemyById("paper_man");
+    const grow = Math.pow(1 + BALANCE.enemy.hpGrowthPerWave, this.wave - 1);
+    const hp = BALANCE.enemy.hpBase * def.hpMul * grow;
+
+    for (let i = 0; i < count; i++) {
+      const a = rand(0, Math.PI * 2);
+      const r = rand(70, 120);
+      const x = clamp(e.x + Math.cos(a) * r, 24, WORLD_W - 24);
+      const y = clamp(e.y + Math.sin(a) * r, 24, WORLD_H - 24);
+      this.enemies.push({
+        def,
+        x,
+        y,
+        r: def.radius,
+        hp,
+        maxHp: hp,
+        speed: this.player.speed * def.speedMul * ENEMY_SPEED_SCALE,
+        damage: def.damage,
+        tags: def.tags,
+        flash: 0,
+        kx: 0,
+        ky: 0,
+        wobble: rand(0, Math.PI * 2),
+        spawnT: 0,
+      });
+      this.bursts.push({ x, y, r: 34, life: 0.3, maxLife: 0.3, color: "rgba(180,160,120,0.5)" });
+    }
+    this.floaters.push({
+      x: e.x,
+      y: e.y - e.r - 8,
+      vy: -22,
+      text: "尸潮",
+      color: "#cbb894",
+      life: 1.1,
+      maxLife: 1.1,
+      size: 18,
+    });
+  }
+
+  private fireBarrage(e: EnemyEntity, count: number): void {
+    const base = Math.atan2(this.player.y - e.y, this.player.x - e.x);
+    const half = 0.55; // 约 ±31°
+    for (let i = 0; i < count; i++) {
+      const t = count === 1 ? 0 : i / (count - 1) - 0.5;
+      const ang = base + t * half * 2;
+      const sp = 240;
+      this.bossShots.push({
+        x: e.x + Math.cos(ang) * (e.r + 6),
+        y: e.y + Math.sin(ang) * (e.r + 6),
+        vx: Math.cos(ang) * sp,
+        vy: Math.sin(ang) * sp,
+        r: 7,
+        damage: Math.max(4, Math.round(e.damage * 0.45)),
+        life: 3.2,
+        maxLife: 3.2,
+      });
+    }
+    this.bursts.push({
+      x: e.x,
+      y: e.y,
+      r: 70,
+      life: 0.25,
+      maxLife: 0.25,
+      color: "rgba(150,220,190,0.5)",
+    });
+  }
+
+  private updateBossShots(dt: number): void {
+    const p = this.player;
+    for (const s of this.bossShots) {
+      s.life -= dt;
+      s.x += s.vx * dt;
+      s.y += s.vy * dt;
+      if (s.x < -40 || s.x > WORLD_W + 40 || s.y < -40 || s.y > WORLD_H + 40) {
+        s.life = 0;
+        continue;
+      }
+      if (dist(s.x, s.y, p.x, p.y) < s.r + p.r && p.iframes <= 0) {
+        this.damagePlayer(s.damage);
+        s.life = 0;
+      }
+    }
+    this.bossShots = this.bossShots.filter((s) => s.life > 0);
+  }
+
   private updateEnemy(e: EnemyEntity, dt: number): void {
     if (e.hp <= 0) return;
+    if (e.boss) {
+      this.updateBoss(e, dt);
+      return;
+    }
     e.spawnT = Math.min(0.3, e.spawnT + dt);
     e.flash = Math.max(0, e.flash - dt);
     e.wobble += dt * 7;

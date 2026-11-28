@@ -65,7 +65,7 @@
     },
 
     {
-      "id": "bone_daoist", "name": "白骨道人", "type": "boss", "tags": ["xie"], "hpMul": 30, "speedMul": 0.55,
+      "id": "bone_daoist", "name": "白骨道人", "type": "boss", "tags": ["xie"], "hpMul": 6, "speedMul": 0.55,
       "damage": 20, "radius": 40, "behavior": "boss", "minWave": 5,
       "phases": [
         { "atHpPct": 1.0, "pattern": "summonSkeletons", "interval": 6, "count": 3 },
@@ -76,7 +76,7 @@
       "desc": "披着一身骨甲的老道，脚下会冒骨刺。烧穿骨甲才打得动。"
     },
     {
-      "id": "millennium_centipede", "name": "千年蜈蚣", "type": "boss", "tags": ["yao", "poison"], "hpMul": 35, "speedMul": 0.80,
+      "id": "millennium_centipede", "name": "千年蜈蚣", "type": "boss", "tags": ["yao", "poison"], "hpMul": 8, "speedMul": 0.80,
       "damage": 22, "radius": 52, "behavior": "boss", "minWave": 10,
       "phases": [
         { "atHpPct": 1.0, "pattern": "poisonTrail", "interval": 3, "dps": 8 },
@@ -87,7 +87,7 @@
       "desc": "身子盘成几十节，打掉尾巴反而多出几条。"
     },
     {
-      "id": "blood_ancestor", "name": "血魔老祖", "type": "boss", "tags": ["xie", "blood"], "hpMul": 30, "speedMul": 0.70,
+      "id": "blood_ancestor", "name": "血魔老祖", "type": "boss", "tags": ["xie", "blood"], "hpMul": 6, "speedMul": 0.70,
       "damage": 24, "radius": 46, "behavior": "boss", "minWave": 15,
       "phases": [
         { "atHpPct": 1.0, "pattern": "drainBlood", "interval": 5, "healRatio": 0.6 },
@@ -98,7 +98,7 @@
       "desc": "越打越精神——他在喝你的血。钟声能打断他吸血。"
     },
     {
-      "id": "tribulation_avatar", "name": "雷劫化身", "type": "boss", "tags": ["thunder", "tribulation"], "hpMul": 40, "speedMul": 0.65,
+      "id": "tribulation_avatar", "name": "雷劫化身", "type": "boss", "tags": ["thunder", "tribulation"], "hpMul": 5, "speedMul": 0.65,
       "damage": 30, "radius": 50, "behavior": "boss", "minWave": 20,
       "phases": [
         { "atHpPct": 1.0, "pattern": "thunderPillars", "interval": 3.5, "count": 4, "telegraph": 0.8, "radius": 60 },
