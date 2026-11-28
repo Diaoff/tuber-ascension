@@ -1309,6 +1309,17 @@ function drawPlayer(
   ctx.arc(0, 0, 34, 0, TAU);
   ctx.fill();
 
+  // 护体（太极纹）：盾越厚圈越亮
+  const shield = p.shield ?? 0;
+  if (shield > 0) {
+    const k = Math.min(1, shield / Math.max(1, p.maxHp * 0.5));
+    ctx.strokeStyle = `rgba(159,224,200,${0.3 + k * 0.45})`;
+    ctx.lineWidth = 1.8 + k * 2.2;
+    ctx.beginPath();
+    ctx.arc(0, 0, 31, 0, TAU);
+    ctx.stroke();
+  }
+
   // 阴影
   ctx.globalAlpha = blink * 0.35;
   ctx.fillStyle = "#000";

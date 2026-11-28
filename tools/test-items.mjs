@@ -138,6 +138,54 @@ const run = await page.evaluate(
     }
     const guarantee = { lvl4, runs: 30, flag: w.itemFlags.shopGuaranteeTier };
 
+    // 11) 太极纹：受伤攒盾，第二击先扣盾
+    w.applyItem(byId("taiji_mark"));
+    w.player.hp = w.player.maxHp;
+    w.player.shield = 0;
+    w.player.shieldT = 0;
+    const hpFull = w.player.hp;
+    w.damagePlayer(50);
+    const shield1 = w.player.shield ?? 0;
+    const hpT1 = w.player.hp;
+    const firstDrop = hpFull - hpT1;
+    w.damagePlayer(50);
+    const shield2 = w.player.shield ?? 0;
+    const hpT2 = w.player.hp;
+    const taiji = { shield1, firstDrop, hpDrop: hpT1 - hpT2, shield2 };
+
+    // 12) 镇纹：击退更远，被推开的敌人吃更多
+    w.enemies = [];
+    w.spawnAt(enemyId, w.player.x + 50, w.player.y);
+    const eK = w.enemies[0];
+    eK.kx = 0;
+    eK.ky = 0;
+    w.applyHit(eK, 20, false);
+    const kb0 = Math.hypot(eK.kx, eK.ky);
+    w.enemies = [];
+    w.spawnAt(enemyId, w.player.x + 50, w.player.y);
+    const eK2 = w.enemies[0];
+    eK2.kx = 0;
+    eK2.ky = 0;
+    w.applyItem(byId("suppress_mark"));
+    w.applyHit(eK2, 20, false);
+    const kb1 = Math.hypot(eK2.kx, eK2.ky);
+    // 还在飞的目标多吃 20%
+    w.enemies = [];
+    w.spawnAt(enemyId, w.player.x + 50, w.player.y);
+    const eS = w.enemies[0];
+    eS.kx = 120;
+    eS.ky = 0;
+    const hpS = eS.hp;
+    w.applyHit(eS, 20, false);
+    const dmgKnocked = hpS - eS.hp;
+    const ePlain = (w.enemies = [], w.spawnAt(enemyId, w.player.x + 50, w.player.y), w.enemies[0]);
+    ePlain.kx = 0;
+    ePlain.ky = 0;
+    const hpP = ePlain.hp;
+    w.applyHit(ePlain, 20, false);
+    const dmgPlain = hpP - ePlain.hp;
+    const zhen = { kb0, kb1, dmgPlain, dmgKnocked };
+
     // 10) 换局清干净：道具 / 链接 / 订阅全撤
     w.startRun("qingshuang");
     w.update = () => {};
@@ -159,6 +207,8 @@ const run = await page.evaluate(
       revive,
       kinds,
       guarantee,
+      taiji,
+      zhen,
       fresh,
       enemyId,
     };
@@ -214,6 +264,18 @@ fail(run.guarantee.flag === 4, "心魔镜保底品阶没记进开关：" + run.g
 fail(
   run.guarantee.lvl4 === run.guarantee.runs,
   "心魔镜没保证每局都出四品：" + JSON.stringify(run.guarantee),
+);
+// 11) 太极纹
+fail(run.taiji.shield1 > 0, "太极纹受伤没攒出护盾：" + JSON.stringify(run.taiji));
+fail(
+  run.taiji.hpDrop < run.taiji.firstDrop - 0.5,
+  "第二击没被护盾吃掉一部分：" + JSON.stringify(run.taiji),
+);
+// 12) 镇纹
+fail(run.zhen.kb1 > run.zhen.kb0 * 1.5, "镇纹没把击退推远：" + JSON.stringify(run.zhen));
+fail(
+  Math.abs(run.zhen.dmgKnocked / run.zhen.dmgPlain - 1.2) < 0.08,
+  "镇纹对被推开的妖物该 +20%：" + JSON.stringify(run.zhen),
 );
 // 10) 换局
 fail(

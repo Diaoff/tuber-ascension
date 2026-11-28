@@ -21,6 +21,9 @@ export interface Player {
   speed: number;
   iframes: number;
   hurt: number;
+  /** 太极纹的护体：受伤时按比例攒下的临时护盾，shieldT 归零就散 */
+  shield?: number;
+  shieldT?: number;
   faceX: number;
   faceY: number;
   moveX: number;

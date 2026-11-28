@@ -2764,6 +2764,9 @@ export class World {
   // ---------------------------------------------------------------- 命中
 
   private applyHit(e: EnemyEntity, dmg: number, crit: boolean, element = ""): void {
+    // 镇纹：还在被上一击推着飞的妖物，多吃一份伤害
+    const knockDmg = this.itemFlags.knockedDamageBonusPct ?? 0;
+    if (knockDmg > 0 && Math.hypot(e.kx, e.ky) > 40) dmg *= 1 + knockDmg / 100;
     // 骨甲：非火属性伤害减半（数据表 brokenBy: fire）
     if (e.boss?.armored) {
       const ar = e.def.armor ?? {};
@@ -2787,7 +2790,9 @@ export class World {
     const dx = e.x - this.player.x;
     const dy = e.y - this.player.y;
     const l = Math.hypot(dx, dy) || 1;
-    const kb = (e.boss ? 22 : 150 * (18 / (e.r + 10))) * this.charMult("knockback");
+    const kbBonus = this.itemFlags.knockbackBonusPct ?? 0;
+    let kb = (e.boss ? 22 : 150 * (18 / (e.r + 10))) * this.charMult("knockback");
+    if (kbBonus > 0) kb *= 1 + kbBonus / 100;
     e.kx += (dx / l) * kb;
     e.ky += (dy / l) * kb;
 
@@ -3686,7 +3691,35 @@ export class World {
     const reduction = Math.min(0.8, armor / (armor + 15));
     const dmg = Math.max(1, amount * (1 - reduction));
 
-    p.hp -= dmg;
+    // 太极纹护体：盾先接，剩下的才入气血
+    const shield = p.shield ?? 0;
+    const absorbed = Math.min(shield, dmg);
+    if (absorbed > 0) {
+      p.shield = shield - absorbed;
+      this.floaters.push({
+        x: p.x,
+        y: p.y - p.r - 8,
+        vy: -26,
+        text: `盾 ${Math.round(absorbed)}`,
+        color: "#9fe0c8",
+        life: 0.55,
+        maxLife: 0.55,
+        size: 15,
+      });
+    }
+    const through = dmg - absorbed;
+    if (through <= 0) {
+      p.iframes = Math.max(p.iframes, 0.2);
+      return;
+    }
+    p.hp -= through;
+
+    // 太极纹：吃进去的伤害按比例再攒成护盾，护体时长由数据给
+    const conv = this.itemFlags.damageToShieldPct ?? 0;
+    if (conv > 0) {
+      p.shield = Math.min(this.player.maxHp * 0.5, (p.shield ?? 0) + through * conv / 100);
+      p.shieldT = this.itemFlags.shieldDuration ?? 3;
+    }
 
     this.bus.emit("takeDamage", { amount, dmg });
 
