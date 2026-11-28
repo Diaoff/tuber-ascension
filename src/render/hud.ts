@@ -1,4 +1,5 @@
 import { TAU } from "../core/util";
+import { CHARACTERS, DIFFICULTIES, ENEMIES, WAVES } from "../config";
 import { LAST_WAVE, VIEW_H, VIEW_W } from "../game/world";
 import type { World } from "../game/world";
 
@@ -31,6 +32,11 @@ const TIER_C: Record<number, string> = {
 };
 
 export function drawHud(ctx: CanvasRenderingContext2D, w: World, time: number): void {
+  // 结算态只留战绩面板：血条 / 倒计时 / 灵石 / 操作提示都该退场，否则和战绩叠在一起
+  if (w.phase === "dead" || w.phase === "win") {
+    drawOverlay(ctx, w, time);
+    return;
+  }
   drawHealth(ctx, w);
   drawWeapons(ctx, w);
   drawWaveInfo(ctx, w, time);
@@ -216,61 +222,148 @@ function drawHint(ctx: CanvasRenderingContext2D, w: World, time: number): void {
   ctx.globalAlpha = 1;
 }
 
+const TIER_NAME: Record<number, string> = { 1: "凡", 2: "灵", 3: "宝", 4: "仙", 5: "道" };
+
+function fmtTime(sec: number): string {
+  const m = Math.floor(sec / 60);
+  const r = Math.floor(sec % 60);
+  return `${m}:${r.toString().padStart(2, "0")}`;
+}
+
+/** 结案：本局战绩两栏 + 法宝阵容 + 悟道复盘 */
 function drawOverlay(ctx: CanvasRenderingContext2D, w: World, time: number): void {
-  if (w.phase === "dead") {
-    ctx.fillStyle = "rgba(52,10,8,0.62)";
-    ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+  if (w.phase !== "dead" && w.phase !== "win") return;
 
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    // 最后一劫劫主遁走：不是被打死，是没斩下
-    const fled = w.bossEscaped && w.wave >= LAST_WAVE;
-    ctx.font = `300 54px ${FONT}`;
-    ctx.fillStyle = "#e8836f";
-    ctx.fillText(fled ? "劫 主 遁 走" : "道 体 崩 解", VIEW_W / 2, VIEW_H / 2 - 10);
+  const win = w.phase === "win";
+  const fled = w.bossEscaped && w.wave >= LAST_WAVE;
 
+  ctx.fillStyle = win ? "rgba(18,15,8,0.90)" : "rgba(38,12,9,0.90)";
+  ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+
+  const cx = VIEW_W / 2;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+
+  ctx.font = `300 46px ${FONT}`;
+  ctx.fillStyle = win ? "#e8c877" : "#e8836f";
+  ctx.fillText(win ? "八 劫 已 渡" : fled ? "劫 主 遁 走" : "道 体 崩 解", cx, 112);
+
+  const charName = CHARACTERS.find((c) => c.id === w.characterId)?.name ?? w.characterId;
+  const diff = DIFFICULTIES[w.difficulty] ?? DIFFICULTIES[0]!;
+  ctx.font = `500 15px ${FONT}`;
+  ctx.fillStyle = "rgba(232,226,214,0.72)";
+  ctx.fillText(
+    `${charName}　·　${diff.name}　·　走到第 ${w.wave} 劫　·　用时 ${fmtTime(w.elapsed)}`,
+    cx,
+    158,
+  );
+
+  // 两栏面板
+  const px = 300;
+  const pw = 680;
+  const py = 206;
+  const ph = 232;
+  ctx.strokeStyle = win ? "rgba(200,162,74,0.55)" : "rgba(232,131,111,0.45)";
+  ctx.lineWidth = 1.5;
+  roundRect(ctx, px, py, pw, ph, 10);
+  ctx.stroke();
+
+  // 中线
+  ctx.strokeStyle = "rgba(232,226,214,0.14)";
+  ctx.beginPath();
+  ctx.moveTo(cx, py + 18);
+  ctx.lineTo(cx, py + ph - 18);
+  ctx.stroke();
+
+  const rowY = (i: number) => py + 52 + i * 32;
+
+  // 左栏：本局
+  ctx.textAlign = "left";
+  ctx.font = `600 13px ${FONT}`;
+  ctx.fillStyle = "rgba(232,226,214,0.5)";
+  ctx.fillText("本　局", px + 30, py + 24);
+
+  const leftRows: Array<[string, string, string]> = [
+    ["击杀", `${w.kills}`, "rgba(232,226,214,0.86)"],
+    ["均伤", `${w.avgDps.toFixed(1)} / 秒`, "rgba(232,226,214,0.86)"],
+    ["灵石", `${w.material}`, "#e8c877"],
+    ["法宝", `${w.weapons.length} 件`, "rgba(232,226,214,0.86)"],
+    [
+      "业障",
+      w.debts.length > 0 ? `${w.debts.length} 件未还` : "无",
+      w.debts.length > 0 ? "#d78f6f" : "rgba(232,226,214,0.34)",
+    ],
+  ];
+  leftRows.forEach(([k, v, color], i) => {
+    ctx.font = `500 14px ${FONT}`;
+    ctx.fillStyle = "rgba(232,226,214,0.42)";
+    ctx.fillText(k, px + 30, rowY(i));
     ctx.font = `500 16px ${FONT}`;
-    ctx.fillStyle = "rgba(232,226,214,0.7)";
-    ctx.fillText(
-      fled
-        ? `最后一劫未斩劫主，此劫不算过　·　击杀 ${w.kills}`
-        : `撑到第 ${w.wave} 劫　·　击杀 ${w.kills}　·　灵石 ${w.material}`,
-      VIEW_W / 2,
-      VIEW_H / 2 + 46,
-    );
-    ctx.fillStyle = "rgba(232,226,214,0.45)";
-    ctx.fillText("按 R 转世重修", VIEW_W / 2, VIEW_H / 2 + 80);
+    ctx.fillStyle = color;
+    ctx.fillText(v, px + 84, rowY(i));
+  });
+
+
+  // 右栏：四劫主斩获
+  ctx.textAlign = "left";
+  ctx.font = `600 13px ${FONT}`;
+  ctx.fillStyle = "rgba(232,226,214,0.5)";
+  ctx.fillText("斩　劫", cx + 30, py + 24);
+
+  const bossWaves = WAVES.filter((v) => v.boss);
+  bossWaves.forEach((v, i) => {
+    const name = ENEMIES.find((e) => e.id === v.boss)?.name ?? v.boss ?? "";
+    const killed = w.bossSlain.includes(name);
+    const reached = v.wave <= w.wave;
+    const mark = killed ? "✓ 斩" : reached ? "✗ 未斩" : "— 未至";
+    const color = killed ? "#8fd28a" : reached ? "#e8836f" : "rgba(232,226,214,0.3)";
+    ctx.textAlign = "left";
+    ctx.font = `500 14px ${FONT}`;
+    ctx.fillStyle = killed ? "rgba(232,226,214,0.9)" : "rgba(232,226,214,0.45)";
+    ctx.fillText(`第 ${v.wave} 劫　${name}`, cx + 30, rowY(i));
+    ctx.textAlign = "right";
+    ctx.font = `500 14px ${FONT}`;
+    ctx.fillStyle = color;
+    ctx.fillText(mark, px + pw - 30, rowY(i));
+  });
+
+  // 右栏收尾：总计
+  ctx.textAlign = "left";
+  ctx.font = `500 13px ${FONT}`;
+  ctx.fillStyle = "rgba(232,226,214,0.38)";
+  ctx.fillText(`共斩 ${w.bossSlain.length} 位劫主`, cx + 30, rowY(bossWaves.length));
+
+  // 法宝阵容
+  ctx.textAlign = "center";
+  ctx.font = `500 14px ${FONT}`;
+  ctx.fillStyle = "rgba(232,226,214,0.5)";
+  const loadout = w.weapons
+    .map((it) => `${it.def.name}·${TIER_NAME[it.tier] ?? ""}`)
+    .join("　");
+  ctx.fillText(loadout || "空手", cx, py + ph + 30);
+
+  // 悟道复盘
+  if (w.insightPicks.length > 0) {
+    ctx.font = `500 13px ${FONT}`;
+    ctx.fillStyle = "rgba(232,226,214,0.42)";
+    ctx.fillText(`悟道　${w.insightPicks.join("　/　")}`, cx, py + ph + 56);
   }
 
-  if (w.phase === "win") {
-    ctx.fillStyle = "rgba(26,22,10,0.62)";
-    ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+  // 道行：本局结算给到的元进度
+  ctx.textAlign = "center";
+  ctx.font = `600 22px ${FONT}`;
+  ctx.fillStyle = "#e8c877";
+  ctx.fillText(`道行 +${w.lastGain}`, cx, VIEW_H - 112);
 
-    ctx.save();
-    ctx.translate(VIEW_W / 2, VIEW_H / 2 - 16);
-    const s = 1 + Math.sin(time * 2) * 0.02;
-    ctx.scale(s, s);
-    ctx.strokeStyle = "rgba(200,162,74,0.9)";
-    ctx.lineWidth = 3;
-    ctx.strokeRect(-96, -44, 192, 88);
-    ctx.restore();
+  // 底部提示（呼吸）
+  ctx.font = `500 15px ${FONT}`;
+  ctx.fillStyle = `rgba(232,226,214,${0.45 + Math.sin(time * 2) * 0.12})`;
+  ctx.fillText(
+    win ? "按 R 再来一世" : fled ? "按 R 转世重修 · 最后一劫未斩劫主，此劫不算过" : "按 R 转世重修",
+    cx,
+    VIEW_H - 62,
+  );
 
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.font = `300 46px ${FONT}`;
-    ctx.fillStyle = "#e8c877";
-    ctx.fillText("八 劫 已 渡", VIEW_W / 2, VIEW_H / 2 - 20);
-
-    ctx.font = `500 16px ${FONT}`;
-    ctx.fillStyle = "rgba(232,226,214,0.65)";
-    ctx.fillText(
-      `击杀 ${w.kills}　·　灵石 ${w.material}　·　均伤 ${w.avgDps.toFixed(1)}`,
-      VIEW_W / 2,
-      VIEW_H / 2 + 46,
-    );
-    ctx.fillStyle = "rgba(232,226,214,0.45)";
-    ctx.fillText("按 R 再来一世", VIEW_W / 2, VIEW_H / 2 + 80);
-  }
-
+  ctx.globalAlpha = 1;
   void TAU;
 }

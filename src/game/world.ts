@@ -154,6 +154,10 @@ export class World {
   lastReward = 0;
   kills = 0;
   totalDamage = 0;
+  /** 本局斩掉的劫主（def.name），结算界面按劫序勾 */
+  bossSlain: string[] = [];
+  /** 本局选过的悟道（按顺序），结算界面复盘 */
+  insightPicks: string[] = [];
 
   player!: Player;
   stats!: Record<string, number>;
@@ -309,6 +313,8 @@ export class World {
     this.material = start ? (this.charDef.multipliers?.startMaterial ?? 0) : 0;
     this.kills = 0;
     this.totalDamage = 0;
+    this.bossSlain = [];
+    this.insightPicks = [];
     this.bonuses = {};
     this.debts = [];
     this.redeemed = 0;
@@ -738,6 +744,7 @@ export class World {
     if (!def) return false;
 
     this.applyEffect(def.effect);
+    this.insightPicks.push(def.name);
     this.insightOptions = [];
     this.setTip(`悟道 · ${def.name}`);
     this.phase = "shop";
@@ -2447,6 +2454,7 @@ export class World {
     }
 
     if (e.boss) {
+      this.bossSlain.push(e.def.name ?? e.def.id);
       this.shake = Math.max(this.shake, 22);
       this.bursts.push({
         x: e.x,
