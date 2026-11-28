@@ -4,6 +4,8 @@ import {
   CHARACTERS,
   ENEMY_SPEED_SCALE,
   INSIGHTS,
+  REALMS,
+  realmIndexForWave,
   enemyById,
   parseRuleClasses,
   waveByNum,
@@ -108,6 +110,8 @@ export class World {
   private hitStop = 0;
   private bossTimer = 0;
   private bossSpawned = false;
+  /** 已发放到第几层境界（0 起，-1 为尚未发放） */
+  private realmApplied = -1;
   shake = 0;
 
   constructor() {
@@ -149,6 +153,7 @@ export class World {
     this.spawnTimer = 0;
     this.hitStop = 0;
     this.shake = 0;
+    this.realmApplied = -1;
     this.shop = createShop();
 
     this.player = {
@@ -286,10 +291,45 @@ export class World {
 
   // ---------------------------------------------------------------- 波次
 
+  /** 当前境界 */
+  get realm() {
+    return REALMS[realmIndexForWave(Math.max(1, this.wave))] ?? REALMS[0];
+  }
+
   startWave(n: number): void {
     const cfg = waveByNum(n);
     this.wave = n;
     this.phase = "wave";
+
+    // 破境：进新的一层境界时给一次固定增益，横幅提示
+    const ri = realmIndexForWave(n);
+    if (ri > this.realmApplied) {
+      this.realmApplied = ri;
+      const realm = REALMS[ri];
+      if (realm && Object.keys(realm.effect).length) this.applyEffect(realm.effect);
+      if (n > 1 && realm) {
+        this.shake = Math.max(this.shake, 12);
+        this.bursts.push({
+          x: this.player.x,
+          y: this.player.y,
+          r: 220,
+          life: 0.95,
+          maxLife: 0.95,
+          color: "rgba(226,192,105,0.55)",
+        });
+        this.floaters.push({
+          x: this.player.x,
+          y: this.player.y - 90,
+          vy: -20,
+          text: `破境 · ${realm.name}`,
+          color: "#f0d08a",
+          life: 2.6,
+          maxLife: 2.6,
+          size: 36,
+        });
+        this.setTip(`破境 · ${realm.name}　${realm.desc}`);
+      }
+    }
     this.waveCfg = cfg;
     this.timeLeft = cfg.duration;
     this.spawned = 0;
@@ -1200,6 +1240,7 @@ export class World {
         raged: false,
         armored: false,
         intro: 1.4,
+        age: 0,
         castCount: 0,
       },
     });
@@ -1249,9 +1290,12 @@ export class World {
     e.x = clamp(e.x, e.r, WORLD_W - e.r);
     e.y = clamp(e.y, e.r, WORLD_H - e.r);
 
+    // 阶段不能只由血量驱动：DPS 高的构筑能在两秒内把血条打穿，
+    // 骨甲与狂暴就被跳过了。时间到点也强制进下一阶段。
+    if (b.intro <= 0) b.age += dt;
     const pct = e.hp / e.maxHp;
-    b.armored = pct <= 0.5;
-    b.raged = pct <= 0.35;
+    b.armored = pct <= 0.5 || b.age >= 3;
+    b.raged = pct <= 0.35 || b.age >= 5.5;
 
     if (d < e.r + p.r && p.iframes <= 0) this.damagePlayer(e.damage);
 

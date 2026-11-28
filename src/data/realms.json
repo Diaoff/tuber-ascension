@@ -1,0 +1,39 @@
+{
+  "realms": [
+    {
+      "id": "lianqi",
+      "name": "练气",
+      "fromWave": 1,
+      "effect": {},
+      "desc": "灵智初开，气机未稳。"
+    },
+    {
+      "id": "zhuji",
+      "name": "筑基",
+      "fromWave": 5,
+      "effect": { "maxHpPct": 10, "damagePct": 5 },
+      "desc": "筑下道基，气脉贯通。"
+    },
+    {
+      "id": "jindan",
+      "name": "金丹",
+      "fromWave": 10,
+      "effect": { "maxHpPct": 10, "damagePct": 5 },
+      "desc": "凝气成丹，术法有源。"
+    },
+    {
+      "id": "yuanying",
+      "name": "元婴",
+      "fromWave": 15,
+      "effect": { "maxHpPct": 10, "damagePct": 5 },
+      "desc": "元婴出窍，一念千里。"
+    },
+    {
+      "id": "huashen",
+      "name": "化神",
+      "fromWave": 20,
+      "effect": { "maxHpPct": 10, "damagePct": 5 },
+      "desc": "神与道合，此界难容。"
+    }
+  ]
+}

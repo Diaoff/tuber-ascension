@@ -6,6 +6,7 @@ import charactersJson from "./data/characters.json";
 import itemsJson from "./data/items.json";
 import type { InsightDef } from "./types";
 import insightsJson from "./data/insights.json";
+import realmsJson from "./data/realms.json";
 
 export interface WeaponSpecial {
   type: string;
@@ -75,6 +76,25 @@ export const WAVES: WaveDef[] = wavesJson.waves as unknown as WaveDef[];
 export const CHARACTERS: CharacterDef[] = charactersJson.characters as unknown as CharacterDef[];
 export const ITEMS = (itemsJson as any).items as any[];
 export const INSIGHTS = (insightsJson as any).insights as InsightDef[];
+
+export interface RealmDef {
+  id: string;
+  name: string;
+  fromWave: number;
+  effect: Record<string, number>;
+  desc: string;
+}
+
+export const REALMS: RealmDef[] = (realmsJson as any).realms as RealmDef[];
+
+/** 第 n 劫属于第几层境界（0 起） */
+export function realmIndexForWave(n: number): number {
+  let idx = 0;
+  for (let i = 0; i < REALMS.length; i++) {
+    if (n >= REALMS[i].fromWave) idx = i;
+  }
+  return idx;
+}
 
 export const CHARACTER = CHARACTERS.find((c) => c.id === "tulingzi")!;
 

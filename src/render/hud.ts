@@ -68,7 +68,7 @@ function drawHealth(ctx: CanvasRenderingContext2D, w: World): void {
   ctx.fillStyle = "rgba(255,255,255,0.92)";
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
-  ctx.fillText(`气血 ${Math.ceil(p.hp)} / ${Math.round(p.maxHp)}`, x + 10, y + bh / 2 + 1);
+  ctx.fillText(`气血 ${Math.round(p.hp)} / ${Math.round(p.maxHp)}`, x + 10, y + bh / 2 + 1);
 }
 
 function drawWaveInfo(ctx: CanvasRenderingContext2D, w: World, time: number): void {
@@ -78,7 +78,7 @@ function drawWaveInfo(ctx: CanvasRenderingContext2D, w: World, time: number): vo
 
   ctx.font = `600 15px ${FONT}`;
   ctx.fillStyle = "rgba(232,226,214,0.62)";
-  ctx.fillText(`第 ${w.wave} 劫 / ${M1_LAST_WAVE}`, cx, 32);
+  ctx.fillText(`第 ${w.wave} 劫 / ${M1_LAST_WAVE}　·　${w.realm.name}`, cx, 32);
 
   const t = Math.max(0, Math.ceil(w.timeLeft));
   const pulse = 1 + Math.sin(time * 3) * 0.02;

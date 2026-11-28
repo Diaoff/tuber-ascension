@@ -34,6 +34,8 @@ items = load("items")["items"]
 chars = load("characters")["characters"]
 enemies = load("enemies")["enemies"]
 waves = load("waves")["waves"]
+insights = load("insights")["insights"]
+realms = load("realms")["realms"]
 
 
 def err(msg):
@@ -91,6 +93,27 @@ for c in chars:
         err(f"道体[{c['name']}] 初始法宝不存在：{c['startWeapon']}")
     if c["slots"] > balance["player"]["slots"]:
         warn(f"道体[{c['name']}] 灵窍 {c['slots']} 高于基线 {balance['player']['slots']}")
+
+# ---------- 境界 ----------
+check_unique(realms, "境界")
+effect_keys = set()
+for row in list(insights) + list(items):
+    for k in row.get("effect") or []:
+        effect_keys.add(k)
+if realms and realms[0]["fromWave"] != 1:
+    err(f"境界首层 inWave 应为 1，实际 {realms[0]['fromWave']}")
+prev = 0
+for r in realms:
+    if r["fromWave"] <= prev:
+        err(f"境界[{r['name']}] fromWave {r['fromWave']} 未递增（应大于 {prev}）")
+    prev = r["fromWave"]
+    for k, v in (r.get("effect") or {}).items():
+        if k not in effect_keys:
+            err(f"境界[{r['name']}] 增益键 {k} 从未在悟道/商品里出现过，疑似拼错或死属性")
+        if not isinstance(v, (int, float)):
+            err(f"境界[{r['name']}] 增益 {k} 不是数字")
+if realms and realms[-1]["fromWave"] > len(waves):
+    warn(f"最高境界 {realms[-1]['name']} 起始劫 {realms[-1]['fromWave']} 超出波表长度 {len(waves)}，一局摸不到")
 
 for w in waves:
     for k in w["pool"]:

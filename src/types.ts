@@ -37,6 +37,8 @@ export interface BossCtrl {
   armored: boolean;
   /** 出场演出计时 */
   intro: number;
+  /** 出场后经过的秒数（保证三个阶段一定被看到，不会因 DPS 过高被跳过） */
+  age: number;
   castCount: number;
 }
 
