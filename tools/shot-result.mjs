@@ -1,14 +1,20 @@
 /**
  * 结算界面实拍：通关（八劫已渡）与阵亡（道体崩解）各一张。
- * 用法：node tools/shot-result.mjs [url] [--win|--dead]
+ * 用法：node tools/shot-result.mjs [url] [--win|--dead] [--phone]
+ *   --phone 用 844×390 触屏视口，拍紧凑版结算（HUD 1:1 屏幕像素那一套）
  */
 import { chromium } from "playwright";
 
 const URL = process.argv.find((a) => a.startsWith("http")) || "http://localhost:5174/";
 const mode = process.argv.includes("--dead") ? "dead" : "win";
+const phone = process.argv.includes("--phone");
+const outName = phone ? `docs/m13-result-phone.png` : `docs/m11-result-${mode}.png`;
 
 const browser = await chromium.launch();
-const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+const page = await browser.newPage({
+  viewport: phone ? { width: 844, height: 390 } : { width: 1440, height: 900 },
+  hasTouch: phone,
+});
 await page.goto(URL, { waitUntil: "load" });
 await page.waitForFunction(() => !!window.__world, { timeout: 20000 }).catch(() => {});
 await page.evaluate(() => localStorage.clear());
@@ -63,6 +69,6 @@ const info = await page.evaluate(async (mode) => {
 
 console.log(JSON.stringify(info));
 await page.waitForTimeout(600);
-await page.screenshot({ path: `docs/m11-result-${mode}.png` });
-console.log(`docs/m11-result-${mode}.png`);
+await page.screenshot({ path: outName });
+console.log(outName);
 await browser.close();

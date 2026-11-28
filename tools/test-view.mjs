@@ -45,6 +45,7 @@ async function probe(width, height) {
   check("16:9 比例 1.0 无偏移", Math.abs(out.scale - 1) < 1e-6 && out.offX === 0 && out.offY === 0, `scale ${out.scale} / off ${out.offX},${out.offY}`);
   check("16:9 不显示旋转提示", out.rotateDisplay === "none", `display ${out.rotateDisplay}`);
   check("画布像素 = CSS × dpr", out.canvas.w === 1280 * out.dpr && out.canvas.h === 720 * out.dpr, `canvas ${out.canvas.w}×${out.canvas.h}`);
+  check("16:9 HUD 缩放 1.0（与旧版一致）", out.hudK === 1, `hudK ${out.hudK}`);
   await page.close();
 }
 
@@ -53,6 +54,8 @@ async function probe(width, height) {
   const { page, out } = await probe(1920, 1080);
   check("1920×1080 仍是 1280×720", out.w === 1280 && out.h === 720, `${out.w}×${out.h}`);
   check("1920×1080 缩放 1.5", Math.abs(out.scale - 1.5) < 1e-6, `scale ${out.scale}`);
+  check("1920×1080 HUD 也放大 1.5", out.hudK === 1.5, `hudK ${out.hudK}`);
+  check("1920×1080 HUD 逻辑框仍是 1280×720", out.w === 1280 && out.h === 720, `${out.w}×${out.h}`);
   await page.close();
 }
 
@@ -63,6 +66,8 @@ async function probe(width, height) {
   check("视野宽度封顶 1600", out.w === 1600, `w ${out.w}`);
   check("高度仍是 720", out.h === 720, `h ${out.h}`);
   check("延伸后左右居中留边", out.offX > 0, `offX ${out.offX}`);
+  const uiW = 2560 / out.hudK;
+  check("超宽屏 HUD 逻辑框比视野窄", out.hudK === 1.5 && Math.abs(uiW - 1707) < 6, `uiW ${Math.round(uiW)}`);
   await page.close();
 }
 
@@ -72,6 +77,9 @@ async function probe(width, height) {
   check("手机横屏不裁不改逻辑高", out.h === 720, `h ${out.h}`);
   check("手机横屏视野约 1557×720", out.w > 1500 && out.w < 1600, `w ${out.w}`);
   check("手机横屏不显示旋转提示", out.rotateDisplay === "none", `display ${out.rotateDisplay}`);
+  // HUD 不再跟世界缩 0.542（13px→7px），而是 1:1 屏幕像素的紧凑排版
+  check("手机横屏 HUD 缩放 1.0", out.hudK === 1, `hudK ${out.hudK}`);
+  check("手机横屏 HUD 逻辑框 844×390", out.hudK === 1, `hudK ${out.hudK} → 844×390`);
   await page.close();
 }
 
@@ -81,6 +89,7 @@ async function probe(width, height) {
   check("竖屏显示旋转提示", out.rotateDisplay === "flex", `display ${out.rotateDisplay}`);
   check("竖屏逻辑视口回落 1280×720", out.w === 1280 && out.h === 720, `${out.w}×${out.h}`);
   check("竖屏 portrait 标记为真", out.portrait === true, `portrait ${out.portrait}`);
+  check("竖屏 HUD 缩放回 1.0", out.hudK === 1, `hudK ${out.hudK}`);
 
   const elapsed = await page.evaluate(async () => {
     const w = window.__world;

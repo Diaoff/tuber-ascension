@@ -2,7 +2,7 @@ import { Input } from "./core/input";
 import { createLoop } from "./core/loop";
 import { setViewSize, VIEW_H, VIEW_W, World } from "./game/world";
 import { drawWorld } from "./render/draw";
-import { drawHud } from "./render/hud";
+import { drawHud, setHudView } from "./render/hud";
 import { drawShop, hitTest } from "./render/shop-ui";
 import { drawInsight, hitInsight } from "./render/insight-ui";
 import {
@@ -32,6 +32,8 @@ let dpr = 1;
 let scale = 1;
 let offX = 0;
 let offY = 0;
+/** HUD 自己的缩放：世界照常缩，HUD 至少按 1:1 屏幕像素画，手机上字才读得清 */
+let hudK = 1;
 
 /** 竖屏（手机立着拿）：不重排 HUD，直接暂停并提示旋转 */
 let portrait = false;
@@ -59,6 +61,10 @@ function resize(): void {
   }
   offX = (cssW - VIEW_W * scale) / 2;
   offY = (cssH - VIEW_H * scale) / 2;
+
+  // HUD 走屏幕空间：至少 1:1 屏幕像素（手机上不再缩到 7px），大屏按高度等比放大
+  hudK = portrait ? 1 : Math.max(1, cssH / 720);
+  setHudView(cssW / hudK, cssH / hudK);
   document.body.classList.toggle("portrait", portrait);
 }
 
@@ -112,7 +118,11 @@ createLoop(
       drawShop(ctx, world, time, pointer);
     } else if (world.phase === "insight") {
       drawInsight(ctx, world, time, pointer);
-    } else {
+    }
+
+    // 战斗 HUD 单独一层：不跟世界缩放（标题 / 坊市 / 悟道暂时还在世界坐标里）
+    if (world.phase === "wave" || world.phase === "dead" || world.phase === "win") {
+      ctx.setTransform(dpr * hudK, 0, 0, dpr * hudK, 0, 0);
       drawHud(ctx, world, time);
     }
 
@@ -123,10 +133,18 @@ createLoop(
 // 调试入口：测试脚本用它核对逻辑视口
 declare global {
   interface Window {
-    __view: () => { w: number; h: number; scale: number; offX: number; offY: number; portrait: boolean };
+    __view: () => {
+      w: number;
+      h: number;
+      scale: number;
+      offX: number;
+      offY: number;
+      portrait: boolean;
+      hudK: number;
+    };
   }
 }
-window.__view = () => ({ w: VIEW_W, h: VIEW_H, scale, offX, offY, portrait });
+window.__view = () => ({ w: VIEW_W, h: VIEW_H, scale, offX, offY, portrait, hudK });
 
 function restart(): void {
   world.reset();

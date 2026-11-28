@@ -1,9 +1,25 @@
 import { TAU } from "../core/util";
 import { CHARACTERS, DIFFICULTIES, ENEMIES, WAVES } from "../config";
-import { LAST_WAVE, VIEW_H, VIEW_W } from "../game/world";
+import { LAST_WAVE } from "../game/world";
 import type { World } from "../game/world";
 
 const FONT = '"PingFang SC","Noto Sans SC","Hiragino Sans GB",sans-serif';
+
+/**
+ * HUD 不跟世界缩放：它画在屏幕空间（main.ts 用 dpr × hudK 的变换），
+ * 这样 844 宽的手机上 13px 字还是 13px，而不是缩成 7px。
+ * 桌面 16:9 时 uiW/uiH 正好等于 1280×720，和旧版逐像素一致。
+ */
+let uiW = 1280;
+let uiH = 720;
+
+export function setHudView(w: number, h: number): void {
+  uiW = w;
+  uiH = h;
+}
+
+/** 矮屏（手机横屏 390~500 高）：HUD 换紧凑排版 */
+const isCompact = (): boolean => uiH < 560;
 
 /** 触屏设备：开局提示别再教玩家按 WASD，手机上根本没有键盘 */
 const TOUCH_ONLY =
@@ -55,10 +71,11 @@ export function drawHud(ctx: CanvasRenderingContext2D, w: World, time: number): 
 
 function drawHealth(ctx: CanvasRenderingContext2D, w: World): void {
   const p = w.player;
-  const x = 26;
-  const y = 24;
-  const bw = 250;
-  const bh = 18;
+  const small = isCompact();
+  const x = small ? 14 : 26;
+  const y = small ? 6 : 24;
+  const bw = small ? 140 : 250;
+  const bh = small ? 12 : 18;
   const ratio = Math.max(0, p.hp / p.maxHp);
 
   ctx.fillStyle = "rgba(0,0,0,0.45)";
@@ -76,38 +93,49 @@ function drawHealth(ctx: CanvasRenderingContext2D, w: World): void {
   roundRect(ctx, x + 4, y + 4, Math.max(0, (bw - 8) * ratio), 5, 3);
   ctx.fill();
 
-  ctx.font = `600 13px ${FONT}`;
+  ctx.font = small ? `600 10px ${FONT}` : `600 13px ${FONT}`;
   ctx.fillStyle = "rgba(255,255,255,0.92)";
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
-  ctx.fillText(`气血 ${Math.round(p.hp)} / ${Math.round(p.maxHp)}`, x + 10, y + bh / 2 + 1);
+  const hpText = small
+    ? `${Math.round(p.hp)} / ${Math.round(p.maxHp)}`
+    : `气血 ${Math.round(p.hp)} / ${Math.round(p.maxHp)}`;
+  ctx.fillText(hpText, x + 8, y + bh / 2 + 1);
 }
 
 function drawWaveInfo(ctx: CanvasRenderingContext2D, w: World, time: number): void {
-  const cx = VIEW_W / 2;
-  ctx.textAlign = "center";
+  const cx = uiW / 2;
+  const small = isCompact();
+  // 紧凑屏：波次与倒计时从顶部居中改到左侧一列，中央整块让给敌人
+  const topX = small ? 14 : cx;
+  ctx.textAlign = small ? "left" : "center";
   ctx.textBaseline = "middle";
 
-  ctx.font = `600 15px ${FONT}`;
+  ctx.font = small ? `600 11px ${FONT}` : `600 15px ${FONT}`;
   ctx.fillStyle = "rgba(232,226,214,0.62)";
-  ctx.fillText(`第 ${w.wave} 劫 / ${LAST_WAVE}　·　${w.realm.name}`, cx, 32);
+  ctx.fillText(
+    small ? `第 ${w.wave} 劫 / ${LAST_WAVE}　${w.realm.name}` : `第 ${w.wave} 劫 / ${LAST_WAVE}　·　${w.realm.name}`,
+    topX,
+    32,
+  );
 
   // 劫主锁波：倒计时已尽但劫主仍在，这里换成限时斩首的秒数
   const gate = w.gateStarted && w.gateLeft > 0 && w.timeLeft <= 0;
   const t = Math.max(0, Math.ceil(gate ? w.gateLeft : w.timeLeft));
   const pulse = 1 + Math.sin(time * (gate ? 7 : 3)) * (gate ? 0.045 : 0.02);
   ctx.save();
-  ctx.translate(cx, 62);
+  ctx.translate(topX, small ? 56 : 62);
+  ctx.textAlign = small ? "left" : "center";
   ctx.scale(pulse, pulse);
   if (gate) {
-    ctx.font = `700 26px ${FONT}`;
+    ctx.font = small ? `700 20px ${FONT}` : `700 26px ${FONT}`;
     ctx.fillStyle = "#e8836f";
     ctx.fillText(`斩劫主 · ${t}`, 0, 0);
-    ctx.font = `600 12px ${FONT}`;
+    ctx.font = small ? `600 10px ${FONT}` : `600 12px ${FONT}`;
     ctx.fillStyle = "rgba(232,131,111,0.7)";
-    ctx.fillText("劫主未除，期满遁走", 0, 26);
+    ctx.fillText("劫主未除，期满遁走", 0, small ? 20 : 26);
   } else {
-    ctx.font = `700 34px ${FONT}`;
+    ctx.font = small ? `700 26px ${FONT}` : `700 34px ${FONT}`;
     ctx.fillStyle = t <= 5 ? "#e8836f" : "rgba(232,226,214,0.95)";
     ctx.fillText(t > 0 ? String(t) : "劫 过", 0, 0);
   }
@@ -119,10 +147,11 @@ function drawBossBar(ctx: CanvasRenderingContext2D, w: World): void {
   const boss = w.enemies.find((e) => e.boss && e.hp > 0);
   if (!boss) return;
 
-  const bw = 780;
-  const bh = 16;
-  const x = (VIEW_W - bw) / 2;
-  const y = 6;
+  const small = isCompact();
+  const bw = small ? Math.min(500, uiW * 0.6) : 780;
+  const bh = small ? 12 : 16;
+  const x = (uiW - bw) / 2;
+  const y = small ? 4 : 6;
   const ratio = Math.max(0, boss.hp / boss.maxHp);
   const b = boss.boss!;
 
@@ -140,14 +169,14 @@ function drawBossBar(ctx: CanvasRenderingContext2D, w: World): void {
 
   ctx.textBaseline = "middle";
   ctx.textAlign = "left";
-  ctx.font = `700 12px ${FONT}`;
+  ctx.font = small ? `700 10px ${FONT}` : `700 12px ${FONT}`;
   ctx.fillStyle = "#241d10";
   ctx.fillText(`劫主 · ${boss.def.name}`, x + 10, y + bh / 2 + 1);
 
   ctx.textAlign = "right";
   if (b.armored) {
     ctx.fillStyle = "#3d3524";
-    ctx.fillText("骨甲 · 需火破", x + bw - 10, y + bh / 2 + 1);
+    ctx.fillText(small ? "骨甲" : "骨甲 · 需火破", x + bw - 10, y + bh / 2 + 1);
   } else if (b.raged) {
     ctx.fillStyle = "#6a1e18";
     ctx.fillText("狂暴", x + bw - 10, y + bh / 2 + 1);
@@ -161,15 +190,16 @@ function drawBossBar(ctx: CanvasRenderingContext2D, w: World): void {
     const fade = Math.min(1, b.cast.t / 0.6);
     // 右对齐到血条右端：居中会跟「第 N 劫 / 20 · 境界」那一行撞在一起
     ctx.textAlign = "right";
-    ctx.font = `600 13px ${FONT}`;
+    ctx.font = small ? `600 11px ${FONT}` : `600 13px ${FONT}`;
     ctx.fillStyle = `rgba(232,200,119,${0.9 * fade})`;
-    ctx.fillText(`劫主施法 · ${b.cast.name}`, x + bw - 8, y + bh + 14);
+    ctx.fillText(`劫主施法 · ${b.cast.name}`, x + bw - 8, y + bh + (small ? 11 : 14));
   }
 }
 
 function drawMaterial(ctx: CanvasRenderingContext2D, w: World): void {
-  const x = VIEW_W - 34;
-  const y = 26;
+  const small = isCompact();
+  const x = uiW - (small ? 22 : 34);
+  const y = small ? 14 : 26;
 
   ctx.save();
   ctx.translate(x - 48, y + 10);
@@ -183,18 +213,19 @@ function drawMaterial(ctx: CanvasRenderingContext2D, w: World): void {
 
   ctx.textAlign = "right";
   ctx.textBaseline = "middle";
-  ctx.font = `700 18px ${FONT}`;
+  ctx.font = small ? `700 15px ${FONT}` : `700 18px ${FONT}`;
   ctx.fillStyle = "rgba(232,226,214,0.95)";
   ctx.fillText(String(w.material), x, y + 10);
 }
 
 /** 底部法宝条：品阶色方块 + 名字，合璧后的名字能直接看出来 */
 function drawWeapons(ctx: CanvasRenderingContext2D, w: World): void {
-  let x = 28;
-  const y = VIEW_H - 76;
+  const small = isCompact();
+  let x = small ? 14 : 28;
+  const y = uiH - (small ? 40 : 76);
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
-  ctx.font = `500 12px ${FONT}`;
+  ctx.font = small ? `500 11px ${FONT}` : `500 12px ${FONT}`;
 
   for (const inst of w.weapons) {
     const color = TIER_C[inst.tier] ?? "#cfc8b6";
@@ -210,19 +241,20 @@ function drawWeapons(ctx: CanvasRenderingContext2D, w: World): void {
     ctx.globalAlpha = 0.8;
     ctx.fillText(inst.def.name, x + 15, y);
     ctx.globalAlpha = 1;
-    x += ctx.measureText(inst.def.name).width + 30;
+    x += ctx.measureText(inst.def.name).width + (small ? 22 : 30);
   }
 }
 
 function drawDebug(ctx: CanvasRenderingContext2D, w: World): void {
+  const small = isCompact();
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
-  ctx.font = `500 12px ${FONT}`;
+  ctx.font = small ? `500 10px ${FONT}` : `500 12px ${FONT}`;
   ctx.fillStyle = "rgba(232,226,214,0.42)";
   ctx.fillText(
     `DPS ${w.avgDps.toFixed(1)}   击杀 ${w.kills}   法宝 ${w.usedSlots}/${w.slotLimit}`,
-    28,
-    VIEW_H - 26,
+    small ? 14 : 28,
+    uiH - (small ? 12 : 26),
   );
 }
 
@@ -232,10 +264,11 @@ function drawHint(ctx: CanvasRenderingContext2D, w: World, time: number): void {
   ctx.globalAlpha = a * 0.75;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.font = `500 14px ${FONT}`;
+  const small = isCompact();
+  ctx.font = small ? `500 12px ${FONT}` : `500 14px ${FONT}`;
   ctx.fillStyle = "#e8e2d6";
   const tip = TOUCH_ONLY ? "拖动屏幕移动　·　法宝自动索敌" : "WASD / 方向键 移动　·　触屏拖动　·　法宝自动索敌";
-  ctx.fillText(tip, VIEW_W / 2, VIEW_H - 58);
+  ctx.fillText(tip, uiW / 2, uiH - (small ? 58 : 58));
   ctx.globalAlpha = 1;
 }
 
@@ -253,79 +286,84 @@ function drawOverlay(ctx: CanvasRenderingContext2D, w: World, time: number): voi
 
   const win = w.phase === "win";
   const fled = w.bossEscaped && w.wave >= LAST_WAVE;
+  const small = isCompact();
 
-  ctx.fillStyle = win ? "rgba(18,15,8,0.90)" : "rgba(38,12,9,0.90)";
-  ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+  ctx.fillStyle = win ? "rgba(18,15,8,0.92)" : "rgba(38,12,9,0.92)";
+  ctx.fillRect(0, 0, uiW, uiH);
 
-  const cx = VIEW_W / 2;
+  const cx = uiW / 2;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
 
-  ctx.font = `300 46px ${FONT}`;
+  ctx.font = small ? `300 30px ${FONT}` : `300 46px ${FONT}`;
   ctx.fillStyle = win ? "#e8c877" : "#e8836f";
-  ctx.fillText(win ? "八 劫 已 渡" : fled ? "劫 主 遁 走" : "道 体 崩 解", cx, 112);
+  ctx.fillText(
+    win ? "八 劫 已 渡" : fled ? "劫 主 遁 走" : "道 体 崩 解",
+    cx,
+    small ? 38 : 112,
+  );
 
   const charName = CHARACTERS.find((c) => c.id === w.characterId)?.name ?? w.characterId;
   const diff = DIFFICULTIES[w.difficulty] ?? DIFFICULTIES[0]!;
-  ctx.font = `500 15px ${FONT}`;
+  ctx.font = small ? `500 11px ${FONT}` : `500 15px ${FONT}`;
   ctx.fillStyle = "rgba(232,226,214,0.72)";
   ctx.fillText(
-    `${charName}　·　${diff.name}　·　走到第 ${w.wave} 劫　·　用时 ${fmtTime(w.elapsed)}`,
+    `${charName}　·　${diff.name}　·　第 ${w.wave} 劫　·　${fmtTime(w.elapsed)}`,
     cx,
-    158,
+    small ? 64 : 158,
   );
 
   // 两栏面板
-  const px = 300;
-  const pw = 680;
-  const py = 206;
-  const ph = 232;
+  const pw = Math.min(small ? 720 : 680, uiW - 32);
+  const px = (uiW - pw) / 2;
+  const py = small ? 82 : 206;
+  const ph = small ? 150 : 232;
   ctx.strokeStyle = win ? "rgba(200,162,74,0.55)" : "rgba(232,131,111,0.45)";
   ctx.lineWidth = 1.5;
-  roundRect(ctx, px, py, pw, ph, 10);
+  roundRect(ctx, px, py, pw, ph, small ? 7 : 10);
   ctx.stroke();
 
-  // 中线
   ctx.strokeStyle = "rgba(232,226,214,0.14)";
   ctx.beginPath();
-  ctx.moveTo(cx, py + 18);
-  ctx.lineTo(cx, py + ph - 18);
+  ctx.moveTo(cx, py + (small ? 12 : 18));
+  ctx.lineTo(cx, py + ph - (small ? 12 : 18));
   ctx.stroke();
 
-  const rowY = (i: number) => py + 52 + i * 32;
+  const rowY = (i: number) => py + (small ? 38 : 52) + i * (small ? 21 : 32);
+  const titleDY = small ? 18 : 24;
+  const gapX = small ? 22 : 30;
 
   // 左栏：本局
   ctx.textAlign = "left";
-  ctx.font = `600 13px ${FONT}`;
+  ctx.font = `600 ${small ? 10 : 13}px ${FONT}`;
   ctx.fillStyle = "rgba(232,226,214,0.5)";
-  ctx.fillText("本　局", px + 30, py + 24);
+  ctx.fillText("本　局", px + gapX, py + titleDY);
 
   const leftRows: Array<[string, string, string]> = [
     ["击杀", `${w.kills}`, "rgba(232,226,214,0.86)"],
-    ["均伤", `${w.avgDps.toFixed(1)} / 秒`, "rgba(232,226,214,0.86)"],
+    ["均伤", `${w.avgDps.toFixed(1)}`, "rgba(232,226,214,0.86)"],
     ["灵石", `${w.material}`, "#e8c877"],
     ["法宝", `${w.weapons.length} 件`, "rgba(232,226,214,0.86)"],
     [
       "业障",
-      w.debts.length > 0 ? `${w.debts.length} 件未还` : "无",
+      w.debts.length > 0 ? `${w.debts.length} 件` : "无",
       w.debts.length > 0 ? "#d78f6f" : "rgba(232,226,214,0.34)",
     ],
   ];
   leftRows.forEach(([k, v, color], i) => {
-    ctx.font = `500 14px ${FONT}`;
+    ctx.font = `500 ${small ? 10 : 14}px ${FONT}`;
     ctx.fillStyle = "rgba(232,226,214,0.42)";
-    ctx.fillText(k, px + 30, rowY(i));
-    ctx.font = `500 16px ${FONT}`;
+    ctx.fillText(k, px + gapX, rowY(i));
+    ctx.font = `500 ${small ? 12 : 16}px ${FONT}`;
     ctx.fillStyle = color;
-    ctx.fillText(v, px + 84, rowY(i));
+    ctx.fillText(v, px + gapX + (small ? 40 : 54), rowY(i));
   });
-
 
   // 右栏：四劫主斩获
   ctx.textAlign = "left";
-  ctx.font = `600 13px ${FONT}`;
+  ctx.font = `600 ${small ? 10 : 13}px ${FONT}`;
   ctx.fillStyle = "rgba(232,226,214,0.5)";
-  ctx.fillText("斩　劫", cx + 30, py + 24);
+  ctx.fillText("斩　劫", cx + gapX, py + titleDY);
 
   const bossWaves = WAVES.filter((v) => v.boss);
   bossWaves.forEach((v, i) => {
@@ -335,50 +373,53 @@ function drawOverlay(ctx: CanvasRenderingContext2D, w: World, time: number): voi
     const mark = killed ? "✓ 斩" : reached ? "✗ 未斩" : "— 未至";
     const color = killed ? "#8fd28a" : reached ? "#e8836f" : "rgba(232,226,214,0.3)";
     ctx.textAlign = "left";
-    ctx.font = `500 14px ${FONT}`;
+    ctx.font = `500 ${small ? 10 : 14}px ${FONT}`;
     ctx.fillStyle = killed ? "rgba(232,226,214,0.9)" : "rgba(232,226,214,0.45)";
-    ctx.fillText(`第 ${v.wave} 劫　${name}`, cx + 30, rowY(i));
+    ctx.fillText(`第 ${v.wave} 劫　${name}`, cx + gapX, rowY(i));
     ctx.textAlign = "right";
-    ctx.font = `500 14px ${FONT}`;
+    ctx.font = `500 ${small ? 10 : 14}px ${FONT}`;
     ctx.fillStyle = color;
-    ctx.fillText(mark, px + pw - 30, rowY(i));
+    ctx.fillText(mark, px + pw - gapX, rowY(i));
   });
 
-  // 右栏收尾：总计
-  ctx.textAlign = "left";
-  ctx.font = `500 13px ${FONT}`;
-  ctx.fillStyle = "rgba(232,226,214,0.38)";
-  ctx.fillText(`共斩 ${w.bossSlain.length} 位劫主`, cx + 30, rowY(bossWaves.length));
+  // 右栏收尾：总计（矮屏省略，面板里放不下）
+  if (!small) {
+    ctx.textAlign = "left";
+    ctx.font = `500 13px ${FONT}`;
+    ctx.fillStyle = "rgba(232,226,214,0.38)";
+    ctx.fillText(`共斩 ${w.bossSlain.length} 位劫主`, cx + gapX, rowY(bossWaves.length));
+  }
 
   // 法宝阵容
   ctx.textAlign = "center";
-  ctx.font = `500 14px ${FONT}`;
+  ctx.font = `500 ${small ? 10 : 14}px ${FONT}`;
   ctx.fillStyle = "rgba(232,226,214,0.5)";
-  const loadout = w.weapons
-    .map((it) => `${it.def.name}·${TIER_NAME[it.tier] ?? ""}`)
-    .join("　");
-  ctx.fillText(loadout || "空手", cx, py + ph + 30);
+  const loadout = w.weapons.map((it) => `${it.def.name}·${TIER_NAME[it.tier] ?? ""}`).join("　");
+  ctx.fillText(loadout || "空手", cx, py + ph + (small ? 16 : 30));
 
-  // 悟道复盘
+  // 悟道复盘（矮屏只取前三条，多出来的用省略号）
   if (w.insightPicks.length > 0) {
-    ctx.font = `500 13px ${FONT}`;
+    const picks = small && w.insightPicks.length > 3
+      ? `${w.insightPicks.slice(0, 3).join("　/　")}　…`
+      : w.insightPicks.join("　/　");
+    ctx.font = `500 ${small ? 9 : 13}px ${FONT}`;
     ctx.fillStyle = "rgba(232,226,214,0.42)";
-    ctx.fillText(`悟道　${w.insightPicks.join("　/　")}`, cx, py + ph + 56);
+    ctx.fillText(`悟道　${picks}`, cx, py + ph + (small ? 32 : 56));
   }
 
   // 道行：本局结算给到的元进度
   ctx.textAlign = "center";
-  ctx.font = `600 22px ${FONT}`;
+  ctx.font = `600 ${small ? 14 : 22}px ${FONT}`;
   ctx.fillStyle = "#e8c877";
-  ctx.fillText(`道行 +${w.lastGain}`, cx, VIEW_H - 112);
+  ctx.fillText(`道行 +${w.lastGain}`, cx, small ? py + ph + 54 : uiH - 112);
 
   // 底部提示（呼吸）
-  ctx.font = `500 15px ${FONT}`;
+  ctx.font = `500 ${small ? 11 : 15}px ${FONT}`;
   ctx.fillStyle = `rgba(232,226,214,${0.45 + Math.sin(time * 2) * 0.12})`;
   ctx.fillText(
-    win ? "按 R 再来一世" : fled ? "按 R 转世重修 · 最后一劫未斩劫主，此劫不算过" : "按 R 转世重修",
+    win ? "按 R 再来一世" : fled ? "按 R 转世重修 · 最后一劫未斩劫主" : "按 R 转世重修",
     cx,
-    VIEW_H - 62,
+    uiH - (small ? 14 : 62),
   );
 
   ctx.globalAlpha = 1;
