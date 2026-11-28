@@ -86,6 +86,8 @@ export function sellRect(index: number): { x: number; y: number; w: number; h: n
   return { x: SELL_X0 + index * (SELL_W + SELL_GAP), y: SELL_Y, w: SELL_W, h: SELL_H };
 }
 export const CONTINUE_BTN = { x: 700, y: 588, w: 208, h: 58 };
+/** 左侧空位：还愿（赎掉一条业障） */
+export const REDEEM_BTN = { x: 44, y: 588, w: 208, h: 58 };
 
 function cardWidths(n: number): { w: number; startX: number } {
   if (n <= 0) return { w: 0, startX: 640 };
@@ -121,6 +123,7 @@ export type ShopHit =
   | { type: "reforge"; index: number }
   | { type: "lock"; index: number }
   | { type: "reroll" }
+  | { type: "redeem" }
   | { type: "continue" };
 
 function inside(r: { x: number; y: number; w: number; h: number }, x: number, y: number): boolean {
@@ -131,6 +134,7 @@ export function hitTest(w: World, x: number, y: number): ShopHit | null {
   if (w.phase !== "shop") return null;
 
   if (inside(REROLL_BTN, x, y)) return { type: "reroll" };
+  if (inside(REDEEM_BTN, x, y)) return { type: "redeem" };
   if (inside(CONTINUE_BTN, x, y)) return { type: "continue" };
 
   for (let i = 0; i < w.weapons.length; i++) {
@@ -235,7 +239,7 @@ export function drawShop(
   if (w.debts.length) {
     ctx.font = `600 13px ${FONT}`;
     ctx.fillStyle = "rgba(212,122,118,0.92)";
-    ctx.fillText(`业障 ${w.debts.length} 条　${w.debts[w.debts.length - 1]}`, 1236, 78);
+    ctx.fillText(`业障 ${w.debts.length} 条　${w.debts[w.debts.length - 1].name}`, 1236, 78);
     ctx.font = `600 15px ${FONT}`;
   }
   ctx.textAlign = "center";
@@ -608,6 +612,40 @@ function drawButtons(
     pointer.y >= b.y &&
     pointer.y <= b.y + b.h;
 
+  // 还愿（左侧）：有业障才亮
+  const db = REDEEM_BTN;
+  const hasDebt = w.debts.length > 0;
+  const cost = w.redeemCost();
+  const canRedeem = hasDebt && w.material >= cost;
+  ctx.save();
+  ctx.fillStyle = hasDebt
+    ? hover(db) && canRedeem
+      ? "rgba(64,30,34,0.98)"
+      : "rgba(46,24,28,0.96)"
+    : "rgba(30,34,40,0.9)";
+  roundRect(ctx, db.x, db.y, db.w, db.h, 10);
+  ctx.fill();
+  ctx.strokeStyle = hasDebt
+    ? canRedeem
+      ? "rgba(200,110,110,0.6)"
+      : "rgba(200,110,110,0.25)"
+    : "rgba(232,226,214,0.1)";
+  ctx.lineWidth = 1.4;
+  ctx.stroke();
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.font = `600 16px ${FONT}`;
+  ctx.fillStyle = hasDebt ? "rgba(238,206,206,0.95)" : "rgba(232,226,214,0.3)";
+  ctx.fillText(hasDebt ? `还愿 · ${cost}` : "无业障可还", db.x + db.w / 2, db.y + 21);
+  ctx.font = `500 11px ${FONT}`;
+  ctx.fillStyle = hasDebt ? "rgba(214,150,146,0.8)" : "rgba(232,226,214,0.2)";
+  ctx.fillText(
+    hasDebt ? `送走 ${w.debts[w.debts.length - 1].name}　业障 ${w.debts.length} 条` : "黑市换来的债，可在此了结",
+    db.x + db.w / 2,
+    db.y + 42,
+  );
+  ctx.restore();
+
   // 换货
   const rb = REROLL_BTN;
   const canRoll = w.material >= w.shop.rerollCost;
@@ -652,7 +690,8 @@ function drawFooter(ctx: CanvasRenderingContext2D, w: World, time: number): void
   ctx.textBaseline = "middle";
   ctx.font = `500 14px ${FONT}`;
   ctx.fillStyle = "rgba(232,226,214,0.55)";
-  ctx.fillText(`灵窍　${w.usedSlots} / ${w.slotLimit}`, 44, 640);
+  const FOOT_Y = 672;
+  ctx.fillText(`灵窍　${w.usedSlots} / ${w.slotLimit}`, 44, FOOT_Y);
 
   // 灵窍小格
   const filledSlots = new Set<number>();
@@ -664,7 +703,7 @@ function drawFooter(ctx: CanvasRenderingContext2D, w: World, time: number): void
   for (let i = 0; i < Math.min(w.slotLimit, 12); i++) {
     const usedBy = filledSlots.has(i);
     ctx.save();
-    ctx.translate(130 + i * 18, 640);
+    ctx.translate(130 + i * 18, FOOT_Y);
     ctx.rotate(Math.PI / 4);
     ctx.fillStyle = usedBy ? "rgba(89,194,168,0.85)" : "rgba(232,226,214,0.14)";
     ctx.fillRect(-5, -5, 10, 10);
@@ -675,9 +714,9 @@ function drawFooter(ctx: CanvasRenderingContext2D, w: World, time: number): void
   ctx.textAlign = "right";
   ctx.font = `700 18px ${FONT}`;
   ctx.fillStyle = "rgba(89,194,168,0.95)";
-  ctx.fillText(`${w.material}`, 1236, 640);
+  ctx.fillText(`${w.material}`, 1236, FOOT_Y);
   ctx.save();
-  ctx.translate(1204, 640);
+  ctx.translate(1204, FOOT_Y);
   ctx.rotate(Math.PI / 4);
   ctx.fillStyle = "#59c2a8";
   ctx.fillRect(-6, -6, 12, 12);
@@ -685,7 +724,7 @@ function drawFooter(ctx: CanvasRenderingContext2D, w: World, time: number): void
   ctx.textAlign = "right";
   ctx.font = `500 12px ${FONT}`;
   ctx.fillStyle = "rgba(232,226,214,0.45)";
-  ctx.fillText("灵石", 1188, 640);
+  ctx.fillText("灵石", 1188, FOOT_Y);
 
   // 提示
   if (w.shopTipTimer > 0) {

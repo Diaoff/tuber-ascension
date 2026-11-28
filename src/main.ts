@@ -5,7 +5,7 @@ import { drawWorld } from "./render/draw";
 import { drawHud } from "./render/hud";
 import { drawShop, hitTest } from "./render/shop-ui";
 import { drawInsight, hitInsight } from "./render/insight-ui";
-import { drawTitle, hitTitle, TITLE_IDS } from "./render/title-ui";
+import { drawTitle, hitTalent, hitTitle, TITLE_IDS } from "./render/title-ui";
 
 const canvas = document.getElementById("game") as HTMLCanvasElement;
 const ctx = canvas.getContext("2d")!;
@@ -125,6 +125,11 @@ canvas.addEventListener("pointerleave", () => {
 canvas.addEventListener("pointerdown", (e) => {
   if (world.phase === "title") {
     const p = toLogical(e);
+    const tal = hitTalent(p.x, p.y);
+    if (tal) {
+      world.buyTalent(tal);
+      return;
+    }
     const idx = hitTitle(p.x, p.y);
     if (idx !== null) world.startRun(TITLE_IDS[idx]);
     return;
@@ -145,6 +150,7 @@ canvas.addEventListener("pointerdown", (e) => {
     else if (hit.type === "reforge") world.reforgeWeapon(hit.index);
     else if (hit.type === "lock") world.toggleLock(hit.index);
     else if (hit.type === "reroll") world.reroll();
+    else if (hit.type === "redeem") world.redeemDebt();
     else if (hit.type === "continue") world.continueFromShop();
     return;
   }

@@ -14,8 +14,18 @@ import {
 import type { CharacterDef, InsightDef, WaveDef, WeaponDef } from "../config";
 import { clamp, dist, pickWeighted, rand, randInt } from "../core/util";
 import { createShop, fillShop, shopSlotCount } from "./shop";
+import {
+  MetaState,
+  TALENTS,
+  buyTalent as buyMetaTalent,
+  loadMeta,
+  runReward,
+  saveMeta,
+  talentLevel,
+} from "./meta";
 import type {
   BossShot,
+  CurseDeal,
   EnemyEntity,
   Floater,
   Loot,
@@ -148,8 +158,16 @@ export class World {
   bonuses: Record<string, number> = {};
 
   weapons: WeaponInstance[] = [];
-  /** 已背的业障名（黑市货换来的），只用于展示与统计 */
-  debts: string[] = [];
+  /** 已背的业障（黑市货换来的），还愿时按"后进先出"清掉 */
+  debts: CurseDeal[] = [];
+  /** 已还愿次数：每还一条，下一条更贵 */
+  redeemed = 0;
+  /** 转世存档（跨局）：道行与天赋 */
+  meta: MetaState = loadMeta();
+  /** 本局是否已结算道行 */
+  private settled = false;
+  /** 上一局得到的道行，供结算界面显示 */
+  lastGain = 0;
   enemies: EnemyEntity[] = [];
   loots: Loot[] = [];
   slashes: Slash[] = [];
@@ -169,6 +187,9 @@ export class World {
   shop: ShopState = createShop();
   shopTip = "";
   shopTipTimer = 0;
+  /** 标题界面的提示（买转世天赋时用） */
+  titleTip = "";
+  titleTipTimer = 0;
 
   private waveCfg: WaveDef | null = null;
   private spawned = 0;
@@ -209,6 +230,8 @@ export class World {
     this.totalDamage = 0;
     this.bonuses = {};
     this.debts = [];
+    this.redeemed = 0;
+    this.settled = false;
     this.enemies = [];
     this.loots = [];
     this.slashes = [];
@@ -253,6 +276,8 @@ export class World {
     }
 
     if (start) {
+      // 转世天赋「起财」：开局手头就有点灵石
+      this.material += 20 * talentLevel(this.meta, "qicai");
       this.startWave(1);
     } else {
       // 未选道体：停在选角界面，不开始波次
@@ -285,11 +310,17 @@ export class World {
       base[k] = v;
     }
 
+    // 转世天赋「淬体」：直接加气血（吃得到气血%的放大）
+    base.maxHp += 10 * talentLevel(this.meta, "cuiti");
     base.maxHp = base.maxHp * (1 + base.maxHpPct / 100);
     base.speed = base.speed * (1 + base.speedPct / 100);
     // 灵窍：道体基础窍数 + 加成（开窍诀、空纹）
     const baseSlots = BALANCE.player.slots ?? 6;
-    base.slots = clamp((this.charDef.slots ?? baseSlots) + (base.slots - baseSlots), 1, 12);
+    base.slots = clamp(
+      (this.charDef.slots ?? baseSlots) + (base.slots - baseSlots) + talentLevel(this.meta, "juling"),
+      1,
+      12,
+    );
     this.stats = base;
 
     if (this.player) {
@@ -443,6 +474,7 @@ export class World {
 
     if (this.wave >= LAST_WAVE) {
       this.phase = "win";
+      this.settleRun();
       return;
     }
     // 渡劫之后先悟道，再进货
@@ -532,7 +564,7 @@ export class World {
 
     // 黑市货：先把业障记上，再结算法宝本身
     if (good.curse) {
-      this.debts.push(good.curse.name);
+      this.debts.push(good.curse);
       this.applyEffect(good.curse.effect);
     }
 
@@ -609,7 +641,11 @@ export class World {
     const rolls = inst.affix?.rolls ?? 0;
     if (rolls >= REFORGE_MAX) return 0;
     // 越洗越贵，而且贵得明显：第 k 次约是首价的 (1 + k^1.6) 倍
-    return Math.ceil((5 + inst.tier * 4) * (1 + Math.pow(rolls, 1.6)));
+    const disc = Math.pow(0.88, talentLevel(this.meta, "tiangong"));
+    return Math.max(
+      1,
+      Math.ceil((5 + inst.tier * 4) * (1 + Math.pow(rolls, 1.6)) * disc),
+    );
   }
 
   /** 洗练：第一次是"开纹"，之后重掷整条灵纹（词条随机、数值随机，可能变废） */
@@ -652,6 +688,62 @@ export class World {
     return true;
   }
 
+  /** 一局结束：结算道行。死亡与通关都会走到这里，只算一次 */
+  private settleRun(): void {
+    if (this.settled) return;
+    this.settled = true;
+    const gain = runReward(this.kills, this.wave, this.phase === "win");
+    this.lastGain = gain;
+    this.meta.daohen += gain;
+    this.meta.runs += 1;
+    if (this.phase === "win") this.meta.wins += 1;
+    this.meta.best = Math.max(this.meta.best, this.wave);
+    saveMeta(this.meta);
+  }
+
+  /** 标题界面买转世天赋 */
+  buyTalent(id: string): boolean {
+    const def = TALENTS.find((t) => t.id === id);
+    const name = def ? def.name : id;
+    if (!buyMetaTalent(this.meta, id)) {
+      this.titleTip = def && talentLevel(this.meta, id) >= def.max ? `${name} 已满` : `道行不足`;
+      this.titleTipTimer = 2.4;
+      return false;
+    }
+    saveMeta(this.meta);
+    if (this.player) this.recomputeStats();
+    this.titleTip = `转世 · ${name} ${talentLevel(this.meta, id)} 级`;
+    this.titleTipTimer = 2.4;
+    return true;
+  }
+
+  /** 还愿价：90 + 60 × 已还条数，越还越贵 */
+  redeemCost(): number {
+    if (!this.debts.length) return 0;
+    return 90 + 60 * this.redeemed;
+  }
+
+  /** 还愿：按后进先出赎掉一条业障，属性对冲回去 */
+  redeemDebt(): boolean {
+    if (this.phase !== "shop") return false;
+    const d = this.debts[this.debts.length - 1];
+    if (!d) return false;
+    const cost = this.redeemCost();
+    if (this.material < cost) {
+      this.setTip(`灵石不足，还愿需 ${cost}`);
+      return false;
+    }
+    this.material -= cost;
+    for (const [k, v] of Object.entries(d.effect)) {
+      this.bonuses[k] = (this.bonuses[k] ?? 0) - v;
+    }
+    this.debts.pop();
+    this.redeemed += 1;
+    this.recomputeStats();
+    this.setTip(`还愿 · 送了 ${d.name}，花 ${cost} 灵石`);
+    return true;
+  }
+
   private setTip(text: string): void {
     this.shopTip = text;
     this.shopTipTimer = 1.8;
@@ -663,6 +755,7 @@ export class World {
     this.elapsed += dt;
     this.updateFx(dt);
     if (this.shopTipTimer > 0) this.shopTipTimer -= dt;
+    if (this.titleTipTimer > 0) this.titleTipTimer -= dt;
     if (this.hitStop > 0) {
       this.hitStop -= dt;
       return;
@@ -1980,6 +2073,7 @@ export class World {
     if (p.hp <= 0) {
       p.hp = 0;
       this.phase = "dead";
+      this.settleRun();
     }
   }
 

@@ -1,4 +1,5 @@
 import { CHARACTERS } from "../config";
+import { TALENTS, talentCost, talentLevel } from "../game/meta";
 import type { World } from "../game/world";
 
 const FONT = '"PingFang SC","Noto Sans SC","Hiragino Sans GB",sans-serif';
@@ -20,6 +21,32 @@ export function titleRects(): { x: number; y: number; w: number; h: number }[] {
     w: CARD_W,
     h: CARD_H,
   }));
+}
+
+/** 底部一排转世天赋按钮 */
+const TAL_W = 182;
+const TAL_H = 34;
+const TAL_GAP = 12;
+const TAL_Y = 626;
+
+export function talentRects(): { x: number; y: number; w: number; h: number }[] {
+  const total = TAL_W * TALENTS.length + TAL_GAP * (TALENTS.length - 1);
+  const x0 = (1280 - total) / 2;
+  return TALENTS.map((_, i) => ({
+    x: x0 + i * (TAL_W + TAL_GAP),
+    y: TAL_Y,
+    w: TAL_W,
+    h: TAL_H,
+  }));
+}
+
+export function hitTalent(x: number, y: number): string | null {
+  const rects = talentRects();
+  for (let i = 0; i < rects.length; i++) {
+    const r = rects[i];
+    if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) return TALENTS[i].id;
+  }
+  return null;
 }
 
 export function hitTitle(x: number, y: number): number | null {
@@ -273,9 +300,81 @@ export function drawTitle(
     drawCard(ctx, rects[i], id, hot === i, i, time);
   });
 
+  // 道行与转世履历（右上角）
+  ctx.textAlign = "right";
+  ctx.font = `700 17px ${FONT}`;
+  ctx.fillStyle = "#e8c877";
+  ctx.fillText(`道行 ${w.meta.daohen}`, 1240, 96);
+  ctx.font = `400 12px ${FONT}`;
+  ctx.fillStyle = "rgba(200,192,176,0.55)";
+  ctx.fillText(
+    `第 ${w.meta.runs} 世 · 通关 ${w.meta.wins} 次 · 最远第 ${w.meta.best} 劫`,
+    1240,
+    118,
+  );
   ctx.textAlign = "center";
-  ctx.font = `400 13px ${FONT}`;
-  ctx.fillStyle = "rgba(190,180,160,0.45)";
-  ctx.fillText("点击卡片，或按 1 / 2", 640, 656);
+
+  // 转世天赋
+  ctx.font = `500 12px ${FONT}`;
+  ctx.fillStyle = "rgba(200,192,176,0.42)";
+  ctx.fillText("转世天赋 · 用道行买，下一世开局生效", 640, 608);
+
+  const rects2 = talentRects();
+  TALENTS.forEach((def, i) => {
+    const r = rects2[i];
+    const lv = talentLevel(w.meta, def.id);
+    const cost = talentCost(w.meta, def.id);
+    const maxed = lv >= def.max;
+    const afford = !maxed && w.meta.daohen >= cost;
+    const hot =
+      pointer !== null &&
+      pointer.x >= r.x &&
+      pointer.x <= r.x + r.w &&
+      pointer.y >= r.y &&
+      pointer.y <= r.y + r.h;
+
+    ctx.save();
+    ctx.fillStyle = maxed
+      ? "rgba(40,54,48,0.95)"
+      : hot && afford
+        ? "rgba(52,50,38,0.98)"
+        : "rgba(24,28,34,0.95)";
+    roundRect(ctx, r.x, r.y, r.w, r.h, 8);
+    ctx.fill();
+    ctx.strokeStyle = maxed
+      ? "rgba(126,196,150,0.5)"
+      : afford
+        ? "rgba(226,192,105,0.55)"
+        : "rgba(200,192,176,0.16)";
+    ctx.lineWidth = 1.3;
+    ctx.stroke();
+
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.font = `600 13px ${FONT}`;
+    ctx.fillStyle = maxed ? "rgba(150,214,160,0.95)" : "rgba(238,232,220,0.92)";
+    ctx.fillText(`${def.name} ${lv}/${def.max}`, r.x + 12, r.y + 13);
+    ctx.font = `400 10.5px ${FONT}`;
+    ctx.fillStyle = "rgba(200,192,176,0.55)";
+    ctx.fillText(def.desc, r.x + 12, r.y + 28);
+
+    ctx.textAlign = "right";
+    ctx.font = `600 13px ${FONT}`;
+    ctx.fillStyle = maxed ? "rgba(126,196,150,0.85)" : afford ? "#e8c877" : "rgba(200,192,176,0.35)";
+    ctx.fillText(maxed ? "已满" : `${cost}`, r.x + r.w - 12, r.y + 19);
+    ctx.restore();
+  });
+
+  if (w.titleTip && w.titleTipTimer > 0) {
+    ctx.textAlign = "center";
+    ctx.font = `600 13px ${FONT}`;
+    ctx.fillStyle = "rgba(226,192,105,0.9)";
+    ctx.fillText(w.titleTip, 640, 678);
+  }
+
+  ctx.textAlign = "center";
+  ctx.font = `400 12px ${FONT}`;
+  ctx.fillStyle = "rgba(190,180,160,0.4)";
+  ctx.fillText("点击卡片，或按 1 / 2", 640, 700);
   void w;
 }
