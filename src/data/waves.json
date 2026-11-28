@@ -5,7 +5,7 @@
     {
       "wave": 1,
       "duration": 20,
-      "spawnBudget": 12,
+      "spawnBudget": 10,
       "interval": 1.12,
       "pool": {
         "fox_spirit": 100
@@ -16,7 +16,7 @@
     {
       "wave": 2,
       "duration": 20,
-      "spawnBudget": 15,
+      "spawnBudget": 13,
       "interval": 0.98,
       "pool": {
         "fox_spirit": 70,
@@ -28,7 +28,7 @@
     {
       "wave": 3,
       "duration": 20,
-      "spawnBudget": 20,
+      "spawnBudget": 18,
       "interval": 0.84,
       "pool": {
         "fox_spirit": 60,

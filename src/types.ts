@@ -140,6 +140,17 @@ export interface Floater {
   size: number;
 }
 
+/** 灵纹：法宝上的一条随机词条，靠坊市洗练开出或重掷 */
+export interface WeaponAffix {
+  id: string;
+  name: string;
+  /** 直接合并进 stats 的属性键 */
+  stat: string;
+  value: number;
+  /** 已被洗练的次数，决定下一次的价格 */
+  rolls: number;
+}
+
 export interface WeaponInstance {
   def: WeaponDef;
   cd: number;
@@ -147,6 +158,8 @@ export interface WeaponInstance {
   baseId: string;
   baseName: string;
   tier: number;
+  /** 灵纹，未洗练过的法宝没有 */
+  affix?: WeaponAffix;
 }
 
 export type ProjectileKind = "bullet" | "shell" | "ring";

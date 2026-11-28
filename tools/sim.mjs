@@ -85,6 +85,7 @@ function decide(w) {
 // 坊市决策：法宝优先（按有效 DPS），其次灵石够的丹药/灵材
 const bought = [];
 const sold = [];
+const reforges = [];
 const insightsTaken = [];
 
 /** 悟道打分：优先开窍与术威，其余按攻防收益排序 */
@@ -180,6 +181,25 @@ function shopStep(w) {
     } else break;
   }
 
+  // 闲钱够时洗练最强的法宝：这是后期灵石的主要出口（同一件越洗越贵）
+  for (let n = 0; n < 1; n++) {
+    let best = -1;
+    let bestTier = -1;
+    for (let i = 0; i < w.weapons.length; i++) {
+      const cost = w.reforgeCost(i);
+      if (cost <= 0 || w.material - cost < 340) continue;
+      if (w.weapons[i].tier > bestTier) {
+        bestTier = w.weapons[i].tier;
+        best = i;
+      }
+    }
+    if (best < 0) break;
+    const cost = w.reforgeCost(best);
+    const who = w.weapons[best].def.name;
+    if (!w.reforgeWeapon(best)) break;
+    reforges.push(`${who}(${cost})`);
+  }
+
   // 还有闲钱就换一轮货，别让后期灵石躺着
   if (w.material > 220) w.reroll();
   w.continueFromShop();
@@ -271,6 +291,7 @@ console.log(
 );
 if (bought.length) console.log(`购得：${bought.join("、")}`);
 if (sold.length) console.log(`炼化：${sold.join("、")}`);
+if (reforges.length) console.log(`洗练 ${reforges.length} 次：${reforges.slice(0, 12).join("、")}${reforges.length > 12 ? "…" : ""}`);
 if (insightsTaken.length) console.log(`悟道：${insightsTaken.join("、")}`);
 if (bossLog.length) console.log(`劫主：${bossLog.join(" / ")}`);
 else console.log("劫主：本局未触发");

@@ -141,6 +141,8 @@ canvas.addEventListener("pointerdown", (e) => {
     if (!hit) return;
     if (hit.type === "buy") world.buy(hit.index);
     else if (hit.type === "sell") world.selectSell(hit.index);
+    else if (hit.type === "sellConfirm") world.sellWeapon(hit.index);
+    else if (hit.type === "reforge") world.reforgeWeapon(hit.index);
     else if (hit.type === "lock") world.toggleLock(hit.index);
     else if (hit.type === "reroll") world.reroll();
     else if (hit.type === "continue") world.continueFromShop();

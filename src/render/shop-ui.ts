@@ -102,9 +102,23 @@ export function cardRect(
   return { x: startX + index * (w + GAP), y: AREA_TOP, w, h: CARD_H };
 }
 
+/** 选中态下卡片底部的两个小按钮：左炼化、右洗练 */
+export function sellActionRects(index: number): {
+  sell: { x: number; y: number; w: number; h: number };
+  reforge: { x: number; y: number; w: number; h: number };
+} {
+  const r = sellRect(index);
+  return {
+    sell: { x: r.x + 8, y: r.y + 36, w: 66, h: 18 },
+    reforge: { x: r.x + 78, y: r.y + 36, w: 66, h: 18 },
+  };
+}
+
 export type ShopHit =
   | { type: "buy"; index: number }
   | { type: "sell"; index: number }
+  | { type: "sellConfirm"; index: number }
+  | { type: "reforge"; index: number }
   | { type: "lock"; index: number }
   | { type: "reroll" }
   | { type: "continue" };
@@ -120,7 +134,14 @@ export function hitTest(w: World, x: number, y: number): ShopHit | null {
   if (inside(CONTINUE_BTN, x, y)) return { type: "continue" };
 
   for (let i = 0; i < w.weapons.length; i++) {
-    if (inside(sellRect(i), x, y)) return { type: "sell", index: i };
+    const r = sellRect(i);
+    if (!inside(r, x, y)) continue;
+    if (w.shop.sellSelect === i) {
+      const b = sellActionRects(i);
+      if (inside(b.sell, x, y)) return { type: "sellConfirm", index: i };
+      if (inside(b.reforge, x, y)) return { type: "reforge", index: i };
+    }
+    return { type: "sell", index: i };
   }
 
   const n = w.shop.slots.length;
@@ -458,20 +479,71 @@ function drawSellRow(
     // 名称（过长就截）
     ctx.textAlign = "left";
     ctx.textBaseline = "alphabetic";
-    ctx.font = `600 16px ${FONT}`;
+    ctx.font = `600 15px ${FONT}`;
     ctx.fillStyle = selected ? "#f3e8cf" : "rgba(240,235,224,0.9)";
     let name = inst.def.name;
     while (ctx.measureText(name).width > r.w - 34 && name.length > 2) name = name.slice(0, -1);
-    ctx.fillText(name, r.x + 30, r.y + 26);
+    ctx.fillText(name, r.x + 30, r.y + 22);
 
-    // 回收价 / 选中后改为二次确认
-    ctx.font = `500 12px ${FONT}`;
     if (selected) {
-      ctx.fillStyle = "rgba(226,192,105,0.95)";
-      ctx.fillText(`再点一次 · 得 ${w.sellPrice(inst)}`, r.x + 30, r.y + 47);
+      // 两个小按钮：炼化 / 洗练
+      const b = sellActionRects(i);
+      const canSell = true;
+      const rCost = w.reforgeCost(i);
+      const canReforge = rCost > 0 && w.material >= rCost;
+      const paint = (
+        box: { x: number; y: number; w: number; h: number },
+        label: string,
+        on: boolean,
+        tone: string,
+      ) => {
+        const hv =
+          pointer !== null &&
+          pointer.x >= box.x &&
+          pointer.x <= box.x + box.w &&
+          pointer.y >= box.y &&
+          pointer.y <= box.y + box.h;
+        ctx.fillStyle = on
+          ? hv
+            ? "rgba(226,192,105,0.28)"
+            : "rgba(226,192,105,0.16)"
+          : "rgba(232,226,214,0.05)";
+        roundRect(ctx, box.x, box.y, box.w, box.h, 5);
+        ctx.fill();
+        ctx.lineWidth = 1;
+        ctx.strokeStyle = on ? tone : "rgba(232,226,214,0.14)";
+        ctx.stroke();
+        ctx.font = `600 10.5px ${FONT}`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillStyle = on ? tone : "rgba(232,226,214,0.3)";
+        ctx.fillText(label, box.x + box.w / 2, box.y + box.h / 2 + 1);
+        ctx.textAlign = "left";
+        ctx.textBaseline = "alphabetic";
+      };
+      paint(b.sell, `炼化 +${w.sellPrice(inst)}`, canSell, "rgba(226,192,105,0.95)");
+      paint(
+        b.reforge,
+        rCost > 0 ? `${inst.affix ? "洗练" : "开纹"} · ${rCost}` : "灵纹已定",
+        canReforge,
+        "rgba(120,208,224,0.95)",
+      );
     } else {
+      // 未选中：第二行显示灵纹状态，右侧给炼化价
+      ctx.font = `500 11px ${FONT}`;
+      if (inst.affix) {
+        ctx.fillStyle = "rgba(120,208,224,0.9)";
+        let txt = `${inst.affix.name} +${inst.affix.value}`;
+        while (ctx.measureText(txt).width > r.w - 74 && txt.length > 3) txt = txt.slice(0, -1);
+        ctx.fillText(txt, r.x + 30, r.y + 44);
+      } else {
+        ctx.fillStyle = "rgba(232,226,214,0.28)";
+        ctx.fillText("未开灵纹", r.x + 30, r.y + 44);
+      }
+      ctx.textAlign = "right";
       ctx.fillStyle = "rgba(89,194,168,0.85)";
-      ctx.fillText(`炼化 +${w.sellPrice(inst)}`, r.x + 30, r.y + 47);
+      ctx.fillText(`炼 +${w.sellPrice(inst)}`, r.x + r.w - 10, r.y + 44);
+      ctx.textAlign = "left";
     }
     ctx.restore();
   });

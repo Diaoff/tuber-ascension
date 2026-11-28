@@ -28,6 +28,7 @@ import type {
   ShopState,
   Slash,
   SwordArray,
+  WeaponAffix,
   WeaponInstance,
 } from "../types";
 
@@ -70,6 +71,37 @@ const LURE_MIN = 380;
 const LURE_MAX = 1200;
 
 export type BuyResult = "ok" | "poor" | "slots" | "empty";
+
+/**
+ * 灵纹池：法宝的随机词条。只有掷出灵纹（或重掷）才生效，数值随法宝品阶放大。
+ * base 是"t1 时的基准值"，实际 = base × tier × 0.8~1.2，所以道品的灵纹才有分量。
+ */
+const AFFIX_POOL: { id: string; name: string; stat: string; base: number }[] = [
+  { id: "shuwei", name: "术威", stat: "damagePct", base: 4 },
+  { id: "jifeng", name: "疾风", stat: "attackSpeed", base: 3 },
+  { id: "lingxi", name: "灵犀", stat: "crit", base: 2 },
+  { id: "cailing", name: "采灵", stat: "harvesting", base: 6 },
+  { id: "tipo", name: "体魄", stat: "maxHpPct", base: 5 },
+  { id: "nuoyi", name: "挪移", stat: "speedPct", base: 4 },
+];
+
+/** 一件法宝最多洗几次（含首次开纹）。洗满了就"灵纹已定"，防止无限投灵石 */
+export const REFORGE_MAX = 5;
+
+/** 这三条灵纹按百分数显示，其余按点数 */
+const PCT_AFFIX = new Set(["damagePct", "maxHpPct", "speedPct"]);
+
+export function formatAffix(a: WeaponAffix): string {
+  const v = PCT_AFFIX.has(a.stat) ? `${a.value}%` : `${a.value}`;
+  return `灵纹「${a.name}」 +${v}`;
+}
+
+/** 灵纹强度折算：不同词条之间不好直接比数值，按"相对基准的倍数"比较 */
+function affixWeight(a: WeaponAffix | undefined): number {
+  if (!a) return 0;
+  const base = AFFIX_POOL.find((p) => p.id === a.id)?.base ?? 1;
+  return a.value / base;
+}
 
 /** 品阶表：合璧产物命名与上限 */
 const TIER_SUFFIX: Record<number, string> = {
@@ -241,6 +273,11 @@ export class World {
     for (const [k, v] of Object.entries(this.charDef.stats)) {
       base[k] = (base[k] ?? 0) + v;
     }
+    for (const inst of this.weapons) {
+      const a = inst.affix;
+      if (!a) continue;
+      base[a.stat] = (base[a.stat] ?? 0) + a.value;
+    }
     for (const [k, v] of Object.entries(this.charDef.locks)) {
       base[k] = v;
     }
@@ -297,6 +334,8 @@ export class World {
       }
       if (!hit) break;
     }
+    // 合璧会换掉带灵纹的那件，属性要跟着重算
+    if (merged.length) this.recomputeStats();
     return merged;
   }
 
@@ -311,12 +350,16 @@ export class World {
       range: Math.round(a.def.range * 1.08),
       price: Math.round(a.def.price * 2.4),
     };
+    // 合璧保留两件里更强的那条灵纹，但数值不随品阶重算（品阶涨、灵纹相对变淡）
+    const affix =
+      affixWeight(a.affix) >= affixWeight(b.affix) ? a.affix : b.affix;
     return {
       def,
       cd: Math.min(a.cd, b.cd, 0.3),
       baseId: a.baseId,
       baseName: a.baseName,
       tier,
+      affix: affix ? { ...affix } : undefined,
     };
   }
 
@@ -527,16 +570,57 @@ export class World {
   }
 
   /** 点已装法宝：第一次选中，再点同一件才真卖，避免误触卖掉合璧的高阶法宝 */
+  /** 点一次只选中，具体动作交给卡片里的「炼化 / 洗练」两个按钮 */
   selectSell(index: number): void {
     if (this.phase !== "shop") return;
     const inst = this.weapons[index];
     if (!inst) return;
     if (this.shop.sellSelect === index) {
-      this.sellWeapon(index);
+      this.shop.sellSelect = -1;
+      this.setTip("已取消选择");
       return;
     }
     this.shop.sellSelect = index;
-    this.setTip(`${inst.def.name} · 再点一次炼化，得 ${this.sellPrice(inst)} 灵石`);
+    this.setTip(
+      `${inst.def.name} · ${inst.affix ? formatAffix(inst.affix) : "未开灵纹"} · 炼化 ${this.sellPrice(inst)} · 洗练 ${this.reforgeCost(index)}`,
+    );
+  }
+
+  /** 洗练价：品阶越高越贵，同一件洗得越多越贵；洗满返回 0（不可再洗） */
+  reforgeCost(index: number): number {
+    const inst = this.weapons[index];
+    if (!inst) return 0;
+    const rolls = inst.affix?.rolls ?? 0;
+    if (rolls >= REFORGE_MAX) return 0;
+    // 越洗越贵，而且贵得明显：第 k 次约是首价的 (1 + k^1.6) 倍
+    return Math.ceil((5 + inst.tier * 4) * (1 + Math.pow(rolls, 1.6)));
+  }
+
+  /** 洗练：第一次是"开纹"，之后重掷整条灵纹（词条随机、数值随机，可能变废） */
+  reforgeWeapon(index: number): boolean {
+    if (this.phase !== "shop") return false;
+    const inst = this.weapons[index];
+    if (!inst) return false;
+    const cost = this.reforgeCost(index);
+    if (cost <= 0) {
+      this.setTip(`${inst.def.name} · 灵纹已定，洗满了`);
+      return false;
+    }
+    if (this.material < cost) {
+      this.setTip(`灵石不足，洗练需 ${cost}`);
+      return false;
+    }
+    const first = !inst.affix;
+    this.material -= cost;
+    const rolls = (inst.affix?.rolls ?? 0) + 1;
+    const pick = AFFIX_POOL[randInt(0, AFFIX_POOL.length - 1)];
+    const value = Math.round(pick.base * inst.tier * (0.8 + Math.random() * 0.4) * 2) / 2;
+    inst.affix = { id: pick.id, name: pick.name, stat: pick.stat, value, rolls };
+    this.recomputeStats();
+    this.setTip(
+      `${inst.def.name} · ${first ? "开纹" : "重掷"} ${pick.name} +${value}，再洗 ${this.reforgeCost(index)}`,
+    );
+    return true;
   }
 
   sellWeapon(index: number): boolean {
@@ -547,6 +631,7 @@ export class World {
     this.weapons.splice(index, 1);
     this.material += price;
     this.shop.sellSelect = -1;
+    this.recomputeStats();
     this.setTip(`炼化 ${inst.def.name}，得 ${price} 灵石`);
     return true;
   }

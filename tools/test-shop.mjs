@@ -128,7 +128,14 @@ if (selIdx !== 0) throw new Error("第一次点击应只进入选中态");
 if (sSel.mat !== beforeMat) throw new Error("选中态不应改变灵石");
 console.log("选中炼化", JSON.stringify({ sel: selIdx, mat: sSel.mat, tip: sSel.tip }));
 
-await page.mouse.click(sellPt.x, sellPt.y);
+// 选中后卡内出现「炼化 / 洗练」两个按钮，点炼化那颗
+const sellBtn = await page.evaluate(async () => {
+  const { sellActionRects } = await import("/src/render/shop-ui.ts");
+  const b = sellActionRects(0).sell;
+  return { x: b.x + b.w / 2, y: b.y + b.h / 2 };
+});
+const sp = toScreen(sellBtn.x, sellBtn.y);
+await page.mouse.click(sp.x, sp.y);
 await page.waitForTimeout(220);
 const sSold = await snap();
 console.log(
