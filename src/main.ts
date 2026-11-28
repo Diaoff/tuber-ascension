@@ -220,6 +220,7 @@ canvas.addEventListener("pointerdown", (e) => {
     else if (hit.type === "sell") world.selectSell(hit.index);
     else if (hit.type === "sellConfirm") world.sellWeapon(hit.index);
     else if (hit.type === "reforge") world.reforgeWeapon(hit.index);
+    else if (hit.type === "merge") world.mergeAt(hit.index);
     else if (hit.type === "lock") world.toggleLock(hit.index);
     else if (hit.type === "reroll") world.reroll();
     else if (hit.type === "redeem") world.redeemDebt();

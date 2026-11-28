@@ -151,7 +151,7 @@ const merge = await page.evaluate(() => {
   w.weapons.push(mk(3, "采灵", "harvesting", "cailing"));
   w.weapons.push(mk(9, "术威", "damagePct", "shuwei"));
   const before = w.weapons.length;
-  const merged = w.tryMergeAll();
+  const merged = w.mergeAll();
   const last = w.weapons[w.weapons.length - 1];
   return {
     before,

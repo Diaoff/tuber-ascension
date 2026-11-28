@@ -50,7 +50,7 @@ if (process.env.GIVE) {
         w.weapons.push({ def, cd: 0.2, baseId: def.id, baseName: def.name, tier: def.tier });
       }
     }
-    if (!keep && typeof w.tryMergeAll === "function") w.tryMergeAll();
+    if (!keep && typeof w.mergeAll === "function") w.mergeAll();
     w.startWave(wave);
   }, { list: ids, wave: waveNum, keep: keepMerge });
   const chk = await page.evaluate(() => ({ wave: window.__world.wave, n: window.__world.weapons.length }));

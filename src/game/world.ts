@@ -552,7 +552,50 @@ export class World {
   }
 
   /** 自动合璧：同名同阶两件 → 上一阶。可能连锁（两件灵品再合宝品）。 */
-  private tryMergeAll(): string[] {
+  /** 能否与已装里的同款同阶合成（品阶未到上限、且另有同款同阶） */
+  canMergeAt(index: number): boolean {
+    const a = this.weapons[index];
+    if (!a || !a.baseId || a.tier >= MERGE_MAX_TIER) return false;
+    return this.weapons.some((b, j) => j !== index && b.baseId === a.baseId && b.tier === a.tier);
+  }
+
+  /**
+   * 主动合璧：把第 index 件与同款同阶的另一件合成，能连锁就一直合到不能合为止。
+   * 战场里不开放，只在坊市（整理装备的地方）给一次点击。
+   */
+  mergeAt(index: number): boolean {
+    if (this.phase !== "shop") return false;
+    if (!this.canMergeAt(index)) {
+      this.setTip("手里没有第二件同款同阶法宝");
+      return false;
+    }
+    let i = index;
+    let times = 0;
+    let lastName = "";
+    let guard = 0;
+    while (guard++ < 16) {
+      const a = this.weapons[i];
+      if (!a || !a.baseId || a.tier >= MERGE_MAX_TIER) break;
+      const j = this.weapons.findIndex(
+        (b, k) => k !== i && b.baseId === a.baseId && b.tier === a.tier,
+      );
+      if (j < 0) break;
+      const next = this.mergeTwo(a, this.weapons[j]);
+      this.weapons[i] = next;
+      this.weapons.splice(j, 1);
+      if (j < i) i -= 1;
+      lastName = next.def.name;
+      times += 1;
+    }
+    if (!times) return false;
+    this.recomputeStats();
+    this.shop.sellSelect = -1;
+    this.setTip(`合璧！${lastName}${times > 1 ? ` · 连合 ${times} 次` : ""}`);
+    return true;
+  }
+
+  /** 整包合璧：把能合的全都合掉（调试 / 老存档整理用，游戏流程不再自动调用） */
+  mergeAll(): string[] {
     const merged: string[] = [];
     let guard = 0;
     while (guard++ < 16) {
@@ -804,16 +847,13 @@ export class World {
         return "empty";
       }
       const need = good.slots ?? 1;
-      // 同款同品阶买进来会被 tryMergeAll 立刻合璧：件数不变、占窍不变，
-      // 所以「灵窍已满」不该拦这种购买——这是升级，不是新占一个窍
-      const willMerge = !!good.id
-        && good.tier < MERGE_MAX_TIER
-        && this.weapons.some((it) => it.baseId === good.id && it.tier === good.tier);
-      if (!willMerge && this.usedSlots + need > this.slotLimit) {
+      // 合璧改成主动操作后，同款同阶也要真占窍：满窍就是买不进，
+      // 想升级得先自己合一次，把两件并成一件
+      if (this.usedSlots + need > this.slotLimit) {
         const free = this.slotLimit - this.usedSlots;
         this.setTip(
           free <= 0
-            ? "灵窍已满 · 先炼化一件"
+            ? "灵窍已满 · 先炼化或合璧"
             : `灵窍不足 · 需 ${need} 窍，余 ${free}`,
         );
         return "slots";
@@ -841,13 +881,16 @@ export class World {
     }
 
     this.shop.sellSelect = -1;
-    const merged = good.kind === "weapon" ? this.tryMergeAll() : [];
     const curseNote = good.curse ? `（受业障 · ${good.curse.name}）` : "";
-    if (merged.length) {
-      this.setTip(`合璧！${good.name} → ${merged[merged.length - 1]}${curseNote}`);
-    } else {
-      this.setTip(`已购得 ${good.name}${curseNote}`);
-    }
+    // 不自动合璧：只提示「现在手里凑齐了两件同款，去已装法宝里手动合」
+    const canPair = good.kind === "weapon" && !!good.id
+      && good.tier < MERGE_MAX_TIER
+      && this.weapons.some((it) => it.baseId === good.id && it.tier === good.tier);
+    this.setTip(
+      canPair
+        ? `已购得 ${good.name}${curseNote} · 可在已装法宝里合璧`
+        : `已购得 ${good.name}${curseNote}`,
+    );
     return "ok";
   }
 

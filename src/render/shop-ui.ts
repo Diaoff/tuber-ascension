@@ -104,15 +104,20 @@ export function cardRect(
   return { x: startX + index * (w + GAP), y: AREA_TOP, w, h: CARD_H };
 }
 
-/** 选中态下卡片底部的两个小按钮：左炼化、右洗练 */
+/**
+ * 选中态下卡片底部的三个小按钮：炼化 / 洗练 / 合璧（只有同款凑齐才画合璧）。
+ * 卡片只有 152 宽，三个按钮必须挤在卡内，否则右侧那颗会落进下一张卡。
+ */
 export function sellActionRects(index: number): {
   sell: { x: number; y: number; w: number; h: number };
   reforge: { x: number; y: number; w: number; h: number };
+  merge: { x: number; y: number; w: number; h: number };
 } {
   const r = sellRect(index);
   return {
-    sell: { x: r.x + 8, y: r.y + 36, w: 66, h: 18 },
-    reforge: { x: r.x + 78, y: r.y + 36, w: 66, h: 18 },
+    sell: { x: r.x + 6, y: r.y + 36, w: 44, h: 18 },
+    reforge: { x: r.x + 54, y: r.y + 36, w: 48, h: 18 },
+    merge: { x: r.x + 106, y: r.y + 36, w: 44, h: 18 },
   };
 }
 
@@ -121,6 +126,7 @@ export type ShopHit =
   | { type: "sell"; index: number }
   | { type: "sellConfirm"; index: number }
   | { type: "reforge"; index: number }
+  | { type: "merge"; index: number }
   | { type: "lock"; index: number }
   | { type: "reroll" }
   | { type: "redeem" }
@@ -144,6 +150,11 @@ export function hitTest(w: World, x: number, y: number): ShopHit | null {
       const b = sellActionRects(i);
       if (inside(b.sell, x, y)) return { type: "sellConfirm", index: i };
       if (inside(b.reforge, x, y)) return { type: "reforge", index: i };
+      // 只有真能合的时候，合璧按钮才吃点击，否则落到下面的「保持选中」
+      if (inside(b.merge, x, y)) {
+        if (w.canMergeAt(i)) return { type: "merge", index: i };
+        return { type: "sell", index: i };
+      }
     }
     return { type: "sell", index: i };
   }
@@ -334,7 +345,7 @@ function drawCard(
     ctx.textAlign = "right";
     ctx.font = `500 11px ${FONT}`;
     ctx.fillStyle = mergeable ? "#e8c877" : "rgba(232,226,214,0.55)";
-    ctx.fillText(mergeable ? "可合璧 · 不占窍" : `占 ${good.slots} 窍`, r.x + r.w - 62, r.y + 18);
+    ctx.fillText(mergeable ? `可合璧 · 占 ${good.slots} 窍` : `占 ${good.slots} 窍`, r.x + r.w - 62, r.y + 18);
     ctx.textAlign = "left";
   }
 
@@ -546,6 +557,7 @@ function drawSellRow(
       const canSell = true;
       const rCost = w.reforgeCost(i);
       const canReforge = rCost > 0 && w.material >= rCost;
+      const canMerge = w.canMergeAt(i);
       const paint = (
         box: { x: number; y: number; w: number; h: number },
         label: string,
@@ -568,7 +580,7 @@ function drawSellRow(
         ctx.lineWidth = 1;
         ctx.strokeStyle = on ? tone : "rgba(232,226,214,0.14)";
         ctx.stroke();
-        ctx.font = `600 10.5px ${FONT}`;
+        ctx.font = `600 9.5px ${FONT}`;
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.fillStyle = on ? tone : "rgba(232,226,214,0.3)";
@@ -576,13 +588,17 @@ function drawSellRow(
         ctx.textAlign = "left";
         ctx.textBaseline = "alphabetic";
       };
-      paint(b.sell, `炼化 +${w.sellPrice(inst)}`, canSell, "rgba(226,192,105,0.95)");
+      paint(b.sell, `炼 +${w.sellPrice(inst)}`, canSell, "rgba(226,192,105,0.95)");
       paint(
         b.reforge,
-        rCost > 0 ? `${inst.affix ? "洗练" : "开纹"} · ${rCost}` : "灵纹已定",
+        rCost > 0 ? `${inst.affix ? "洗" : "纹"} ${rCost}` : "已定",
         canReforge,
         "rgba(120,208,224,0.95)",
       );
+      // 同款同阶凑齐了才出现：合璧是玩家主动点的，不是买进来自动变
+      if (canMerge) {
+        paint(b.merge, "合璧", true, "rgba(196,148,232,0.95)");
+      }
     } else {
       // 未选中：第二行显示灵纹状态，右侧给炼化价
       ctx.font = `500 11px ${FONT}`;

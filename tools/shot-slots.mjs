@@ -1,5 +1,6 @@
 /**
- * 满窍坊市实拍：同款标「可合璧 · 不占窍」，非同款标「占 N 窍」。
+ * 合璧坊市实拍：两件同款同阶并存（各占 2 窍，灵窍不因同款而免费），
+ * 选中一件后卡底出现「炼 / 纹 / 合璧」三颗按钮，合璧自己是紫色那颗。
  * 用法：node tools/shot-slots.mjs [url]
  */
 import { chromium } from "playwright";
@@ -22,11 +23,11 @@ const info = await page.evaluate(async () => {
   w.setDifficulty(0);
   w.startRun("tulingzi");
   const byId = (id) => WEAPONS.find((d) => d.id === id);
-  // 三件各占 2 窍 = 满 6 窍，其中石锁是凡品
+  // 两件同款石锁并存 + 一件镇魔，各占 2 窍 = 满 6 窍
   w.weapons = [
     w.makeWeapon(byId("stone_lock"), 0.3),
+    w.makeWeapon(byId("stone_lock"), 0.3),
     w.makeWeapon(byId("demon_subdue"), 0.3),
-    w.makeWeapon(byId("myriad_swords"), 0.3),
   ];
   const mk = (def, extra = {}) => ({
     kind: "weapon",
@@ -49,11 +50,19 @@ const info = await page.evaluate(async () => {
     null,
   ];
   w.shop.locked = [false, false, false, false];
-  w.shop.sellSelect = -1;
+  w.shop.sellSelect = 0; // 选中第一件石锁：卡底露出三个动作按钮
   w.shopTip = "";
   w.floaters = [];
   w.bursts = [];
-  return { used: w.usedSlots, limit: w.slotLimit, mat: w.material, view: window.__view() };
+  const btns = (await import("/src/render/shop-ui.ts")).sellActionRects(0);
+  return {
+    used: w.usedSlots,
+    limit: w.slotLimit,
+    mat: w.material,
+    canMerge: w.canMergeAt(0),
+    btns,
+    view: window.__view(),
+  };
 });
 
 console.log(JSON.stringify(info));
