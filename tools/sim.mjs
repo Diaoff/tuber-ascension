@@ -77,6 +77,36 @@ function decide(w) {
 
 // 坊市决策：法宝优先（按有效 DPS），其次灵石够的丹药/灵材
 const bought = [];
+const insightsTaken = [];
+
+/** 悟道打分：优先开窍与术威，其余按攻防收益排序 */
+function insightScore(def) {
+  let sc = 0;
+  for (const [k, v] of Object.entries(def.effect)) {
+    const w =
+      k === "slots" ? 30
+      : k === "damagePct" || k === "maxHpPct" ? 24
+      : k === "attackSpeed" || k === "melee" || k === "ranged" || k === "elemental" ? 20
+      : k === "crit" || k === "lifesteal" || k === "rangePct" ? 17
+      : 12;
+    sc += w * Math.abs(v);
+  }
+  return sc;
+}
+
+function insightStep(w) {
+  const opts = w.insightOptions;
+  let best = 0;
+  let bestSc = -1;
+  for (let i = 0; i < opts.length; i++) {
+    const sc = insightScore(opts[i]);
+    if (sc > bestSc) { bestSc = sc; best = i; }
+  }
+  const name = opts[best]?.name ?? "?";
+  w.chooseInsight(best);
+  insightsTaken.push(name);
+}
+
 function shopStep(w) {
   let rounds = 0;
   while (rounds < 3) {
@@ -123,6 +153,12 @@ function run() {
   const bossLog = [];
 
   while (t < 300 && w.phase !== "dead" && w.phase !== "win") {
+    if (w.phase === "insight") {
+      insightStep(w);
+      lastPhase = w.phase;
+      markTime = t;
+      continue;
+    }
     if (w.phase === "shop") {
       shopStep(w);
       lastPhase = w.phase;
@@ -184,6 +220,7 @@ console.log(
   `\n结果：${w.phase} | 用时 ${t.toFixed(1)}s | 击杀 ${w.kills} | 灵石 ${w.material} | 波次 ${w.wave} | 法宝 ${w.weapons.length} 件` ,
 );
 if (bought.length) console.log(`购得：${bought.join("、")}`);
+if (insightsTaken.length) console.log(`悟道：${insightsTaken.join("、")}`);
 if (bossLog.length) console.log(`劫主：${bossLog.join(" / ")}`);
 else console.log("劫主：本局未触发");
 console.log(`最终法宝：${w.weapons.map((x) => `${x.def.name}(${x.def.damage.toFixed(0)})`).join("、")}`);

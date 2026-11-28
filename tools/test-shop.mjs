@@ -22,9 +22,13 @@ await page.evaluate(() => {
   w.material = 45;
   w.timeLeft = 0.01;
 });
-for (let i = 0; i < 30; i++) {
+for (let i = 0; i < 40; i++) {
   await page.waitForTimeout(100);
   const ph = await page.evaluate(() => window.__world.phase);
+  if (ph === "insight") {
+    await page.evaluate(() => window.__world.chooseInsight(0));
+    continue;
+  }
   if (ph === "shop") break;
 }
 

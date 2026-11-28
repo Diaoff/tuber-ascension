@@ -4,6 +4,7 @@ import { WORLD_H, WORLD_W, World } from "./game/world";
 import { drawWorld } from "./render/draw";
 import { drawHud } from "./render/hud";
 import { drawShop, hitTest } from "./render/shop-ui";
+import { drawInsight, hitInsight } from "./render/insight-ui";
 
 const canvas = document.getElementById("game") as HTMLCanvasElement;
 const ctx = canvas.getContext("2d")!;
@@ -77,11 +78,13 @@ createLoop(
     drawWorld(ctx, world, time);
     if (world.phase === "shop") {
       drawShop(ctx, world, time, pointer);
+    } else if (world.phase === "insight") {
+      drawInsight(ctx, world, time, pointer);
     } else {
       drawHud(ctx, world, time);
     }
 
-    if (world.phase !== "shop") drawStick();
+    if (world.phase !== "shop" && world.phase !== "insight") drawStick();
   },
 );
 
@@ -97,6 +100,10 @@ window.addEventListener("keydown", (e) => {
   if (world.phase === "shop" && (e.key === "Enter" || e.key === " ")) {
     world.continueFromShop();
   }
+  if (world.phase === "insight") {
+    const n = Number(e.key);
+    if (n >= 1 && n <= 3) world.chooseInsight(n - 1);
+  }
 });
 
 canvas.addEventListener("pointermove", (e) => {
@@ -108,6 +115,12 @@ canvas.addEventListener("pointerleave", () => {
 });
 
 canvas.addEventListener("pointerdown", (e) => {
+  if (world.phase === "insight") {
+    const p = toLogical(e);
+    const idx = hitInsight(p.x, p.y);
+    if (idx !== null) world.chooseInsight(idx);
+    return;
+  }
   if (world.phase === "shop") {
     const p = toLogical(e);
     const hit = hitTest(world, p.x, p.y);

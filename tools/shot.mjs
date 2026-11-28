@@ -90,6 +90,25 @@ if (process.env.BOSS === "1") {
   console.log("BOSS ->", JSON.stringify(chk));
 }
 
+// INSIGHT=1：直接跳到悟道三选一界面
+if (process.env.INSIGHT === "1") {
+  await page.waitForTimeout(2200);
+  await page.evaluate(() => {
+    const w = window.__world;
+    w.startWave(2);
+    w.timeLeft = 0.01;
+  });
+  await page.waitForTimeout(1100);
+  const ph = await page.evaluate(() => ({
+    phase: window.__world.phase,
+    options: window.__world.insightOptions.map((o) => o.name),
+  }));
+  console.log("INSIGHT ->", JSON.stringify(ph));
+  // 悬停第一张卡，展示高亮态
+  await page.mouse.move(1440 / 2 - 314 + 20, 900 / 2);
+  await page.waitForTimeout(200);
+}
+
 await page.waitForTimeout(Math.max(0, wait - 2700));
 if (holdKey) {
   await page.keyboard.down(holdKey);

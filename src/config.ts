@@ -4,6 +4,8 @@ import enemiesJson from "./data/enemies.json";
 import wavesJson from "./data/waves.json";
 import charactersJson from "./data/characters.json";
 import itemsJson from "./data/items.json";
+import type { InsightDef } from "./types";
+import insightsJson from "./data/insights.json";
 
 export interface WeaponSpecial {
   type: string;
@@ -72,9 +74,11 @@ export const ENEMIES: EnemyDef[] = enemiesJson.enemies as unknown as EnemyDef[];
 export const WAVES: WaveDef[] = wavesJson.waves as unknown as WaveDef[];
 export const CHARACTERS: CharacterDef[] = charactersJson.characters as unknown as CharacterDef[];
 export const ITEMS = (itemsJson as any).items as any[];
+export const INSIGHTS = (insightsJson as any).insights as InsightDef[];
 
 export const CHARACTER = CHARACTERS.find((c) => c.id === "tulingzi")!;
 
+export type { InsightDef };
 export function weaponById(id: string): WeaponDef {
   const w = WEAPONS.find((x) => x.id === id);
   if (!w) throw new Error(`未知法宝：${id}`);

@@ -2,11 +2,12 @@ import {
   BALANCE,
   CHARACTER,
   ENEMY_SPEED_SCALE,
+  INSIGHTS,
   enemyById,
   waveByNum,
   weaponById,
 } from "../config";
-import type { WaveDef, WeaponDef } from "../config";
+import type { InsightDef, WaveDef, WeaponDef } from "../config";
 import { clamp, dist, pickWeighted, rand, randInt } from "../core/util";
 import { createShop, fillShop, shopSlotCount } from "./shop";
 import type {
@@ -69,6 +70,9 @@ export class World {
 
   player!: Player;
   stats!: Record<string, number>;
+  /** 悟道三选一候选 */
+  insightOptions: InsightDef[] = [];
+  private regenAcc = 0;
   bonuses: Record<string, number> = {};
 
   weapons: WeaponInstance[] = [];
@@ -280,9 +284,36 @@ export class World {
       this.phase = "win";
       return;
     }
+    // 渡劫之后先悟道，再进货
+    this.rollInsights();
+    this.phase = "insight";
+  }
+
+  private rollInsights(): void {
+    const pool = new Map<string, InsightDef>(INSIGHTS.map((i) => [i.id, i]));
+    this.insightOptions = [];
+    for (let n = 0; n < 3 && pool.size > 0; n++) {
+      const weights: Record<string, number> = {};
+      for (const [id, def] of pool) weights[id] = def.weight;
+      const picked = pickWeighted(weights);
+      this.insightOptions.push(pool.get(picked)!);
+      pool.delete(picked);
+    }
+  }
+
+  /** 选一条悟道，随后进坊市 */
+  chooseInsight(index: number): boolean {
+    if (this.phase !== "insight") return false;
+    const def = this.insightOptions[index];
+    if (!def) return false;
+
+    this.applyEffect(def.effect);
+    this.insightOptions = [];
+    this.setTip(`悟道 · ${def.name}`);
     this.phase = "shop";
-    fillShop(this.shop, shopSlotCount(this.stats), { guaranteeWeapon: this.wave <= 2 });
+    fillShop(this.shop, shopSlotCount(this.stats), { guaranteeWeapon: false });
     this.shop.rerollCost = BALANCE.economy.rerollBase;
+    return true;
   }
 
   continueFromShop(): void {
@@ -369,6 +400,15 @@ export class World {
     const p = this.player;
     p.iframes = Math.max(0, p.iframes - dt);
     p.hurt = Math.max(0, p.hurt - dt);
+
+    const regen = this.stats.regen ?? 0;
+    if (regen > 0) {
+      this.regenAcc += dt;
+      while (this.regenAcc >= 1) {
+        this.regenAcc -= 1;
+        p.hp = Math.min(p.maxHp, p.hp + regen);
+      }
+    }
 
     if (dir.x !== 0 || dir.y !== 0) {
       p.moveX = dir.x;
@@ -476,7 +516,8 @@ export class World {
     if (inst.cd > 0) return;
 
     const def = inst.def;
-    const target = this.nearestEnemy(def.range);
+    const range = def.range * (1 + (this.stats.rangePct ?? 0) / 100);
+    const target = this.nearestEnemy(range);
     if (!target) return;
 
     inst.cd = def.cooldown / (1 + (this.stats.attackSpeed ?? 0) / 100);
@@ -845,6 +886,11 @@ export class World {
     e.flash = 0.15;
     this.totalDamage += dmg;
 
+    const ls = Math.min(0.15, (this.stats.lifesteal ?? 0) / 100);
+    if (ls > 0) {
+      this.player.hp = Math.min(this.player.maxHp, this.player.hp + dmg * ls);
+    }
+
     const dx = e.x - this.player.x;
     const dy = e.y - this.player.y;
     const l = Math.hypot(dx, dy) || 1;
@@ -892,7 +938,7 @@ export class World {
     }
 
     // 灵果：低概率掉落，拾取回血（Brotato 式回血口子）
-    if (Math.random() < 0.3) {
+    if (Math.random() < 0.3 + (this.stats.luck ?? 0) / 100) {
       this.loots.push({
         kind: "fruit",
         lured: false,
@@ -1166,6 +1212,24 @@ export class World {
 
   private damagePlayer(amount: number): void {
     const p = this.player;
+
+    // 遁光：整次伤害直接闪掉
+    const dodgeChance = Math.min(0.6, (this.stats.dodge ?? 0) / 100);
+    if (dodgeChance > 0 && Math.random() < dodgeChance) {
+      p.iframes = Math.max(p.iframes, 0.18);
+      this.floaters.push({
+        x: p.x,
+        y: p.y - p.r - 10,
+        vy: -30,
+        text: "遁",
+        color: "#9fd6ff",
+        life: 0.7,
+        maxLife: 0.7,
+        size: 18,
+      });
+      return;
+    }
+
     const armor = this.stats.armor ?? 0;
     const reduction = Math.min(0.8, armor / (armor + 15));
     const dmg = Math.max(1, amount * (1 - reduction));
@@ -1194,6 +1258,7 @@ export class World {
 
   private updateLoot(dt: number): void {
     const p = this.player;
+    const lureR = LURE_R * (1 + (this.stats.harvesting ?? 0) / 100);
     for (const l of this.loots) {
       l.spin += dt * 4;
       const dx = p.x - l.x;
@@ -1201,7 +1266,7 @@ export class World {
       const d = Math.hypot(dx, dy) || 1;
 
       // 锁定：第一次进入半径后永久追踪，玩家再怎么跑都不会脱手
-      if (!l.lured && d < LURE_R) l.lured = true;
+      if (!l.lured && d < lureR) l.lured = true;
 
       if (l.lured) {
         // 速度随距离增长，永远快过玩家，且不设上限距离
