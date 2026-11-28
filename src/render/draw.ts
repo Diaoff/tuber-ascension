@@ -708,10 +708,44 @@ function drawSwordArrays(ctx: CanvasRenderingContext2D, w: World): void {
   }
 }
 
+/** 品阶符纹：宝品以上在斩光末端缀 N 枚菱形，N = tier - 2 */
+function drawRune(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  ang: number,
+  n: number,
+  k: number,
+  color: string,
+  dist = 0,
+): void {
+  ctx.save();
+  ctx.translate(x + Math.cos(ang) * dist, y + Math.sin(ang) * dist);
+  ctx.rotate(ang);
+  ctx.fillStyle = color;
+  ctx.globalAlpha = 0.92 * k;
+  const sz = 7 + 1.8 * k;
+  for (let i = 0; i < n; i++) {
+    const oy = (i - (n - 1) / 2) * 13;
+    ctx.beginPath();
+    ctx.moveTo(0, oy - sz);
+    ctx.lineTo(sz * 0.62, oy);
+    ctx.lineTo(0, oy + sz);
+    ctx.lineTo(-sz * 0.62, oy);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
 function drawSlashes(ctx: CanvasRenderingContext2D, w: World): void {
   for (const s of w.slashes) {
     const k = s.life / s.maxLife;
     const stroke = s.crit ? "#ffd76a" : (s.color ?? "rgba(255,255,255,0.92)");
+    const tier = s.tier ?? 1;
+    // 品阶越高斩光越粗：凡品 1.0 → 道品 1.64
+    const tierScale = 1 + (tier - 1) * 0.16;
+    const runes = tier - 2;
 
     // 扇形扫击（狐尾鞭 / 石锁）：以玩家为心铺一段扇环 + 淡扇形底
     if (s.arc) {
@@ -731,7 +765,7 @@ function drawSlashes(ctx: CanvasRenderingContext2D, w: World): void {
 
       ctx.globalAlpha = k;
       ctx.strokeStyle = stroke;
-      ctx.lineWidth = (3 + 6 * k) * (s.weight ?? 1);
+      ctx.lineWidth = (3 + 6 * k) * (s.weight ?? 1) * tierScale;
       ctx.lineCap = "round";
       ctx.shadowColor = stroke;
       ctx.shadowBlur = (s.crit ? 18 : 13) * k;
@@ -749,6 +783,21 @@ function drawSlashes(ctx: CanvasRenderingContext2D, w: World): void {
         ctx.fill();
       }
       ctx.restore();
+
+      // 品阶符纹落在弧顶
+      if (runes > 0) {
+        const mid = ang;
+        drawRune(
+          ctx,
+          s.x1 + Math.cos(mid) * rad,
+          s.y1 + Math.sin(mid) * rad,
+          mid + Math.PI / 2,
+          runes,
+          k,
+          stroke,
+          16,
+        );
+      }
       continue;
     }
 
@@ -764,7 +813,7 @@ function drawSlashes(ctx: CanvasRenderingContext2D, w: World): void {
     ctx.save();
     ctx.globalAlpha = k;
     ctx.strokeStyle = stroke;
-    ctx.lineWidth = (2 + 5 * k) * (s.weight ?? 1);
+    ctx.lineWidth = (2 + 5 * k) * (s.weight ?? 1) * tierScale;
     ctx.lineCap = "round";
     // 五行色带一层辉光，让不同法宝的斩光在混战里也能分开
     ctx.shadowColor = s.crit ? "#ffd76a" : stroke;
@@ -778,9 +827,13 @@ function drawSlashes(ctx: CanvasRenderingContext2D, w: World): void {
     ctx.fillStyle = s.crit ? "#ffe9b0" : stroke;
     ctx.globalAlpha = 0.95 * k;
     ctx.beginPath();
-    ctx.arc(s.x2, s.y2, (3 + 3 * k) * (s.weight ?? 1), 0, TAU);
+    ctx.arc(s.x2, s.y2, (3 + 3 * k) * (s.weight ?? 1) * tierScale, 0, TAU);
     ctx.fill();
     ctx.restore();
+
+    if (runes > 0) {
+      drawRune(ctx, s.x2, s.y2, Math.atan2(s.y2 - s.y1, s.x2 - s.x1), runes, k, stroke, 18);
+    }
   }
 }
 

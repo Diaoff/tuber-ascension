@@ -97,6 +97,8 @@ export interface Slash {
   weight?: number;
   /** 扇形扫击弧度（有值时按以 x1,y1 为圆心、x2,y2 定半径的弧绘制） */
   arc?: number;
+  /** 品阶 1~5：越高斩光越粗、末端多一枚符纹 */
+  tier?: number;
 }
 
 /** 延迟结算的一击（三才剑的三段） */
@@ -106,6 +108,7 @@ export interface PendingHit {
   dmg: number;
   element: string;
   crit: boolean;
+  tier?: number;
 }
 
 /** 剑阵（诛仙剑）：一个落点，按间隔结算多段伤害 */

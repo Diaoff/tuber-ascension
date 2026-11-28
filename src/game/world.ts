@@ -784,6 +784,7 @@ export class World {
       crit,
       color: elementColor(def.element),
       weight: Math.max(0.85, Math.min(2.1, 0.7 + dmg / 20)),
+      tier: def.tier,
     });
     this.shake = Math.max(this.shake, crit ? 6 : 2);
     this.hitStop = 0.026;
@@ -857,6 +858,7 @@ export class World {
       color: elementColor(def.element),
       weight: 1.35,
       arc,
+      tier: def.tier,
     });
   }
 
@@ -871,10 +873,17 @@ export class World {
       const count = sp.count ?? 3;
       const falloff = sp.falloff ?? 0.85;
       let dmg = this.rollDamage(def, target, this.rollCrit(def));
-      this.dealSwordHit(target, dmg, false, def.element, baseAng);
+      this.dealSwordHit(target, dmg, false, def.element, baseAng, def.tier);
       for (let i = 1; i < count; i++) {
         dmg *= falloff;
-        this.pending.push({ t: 0.07 * i, enemy: target, dmg, element: def.element, crit: false });
+        this.pending.push({
+          t: 0.07 * i,
+          enemy: target,
+          dmg,
+          element: def.element,
+          crit: false,
+          tier: def.tier,
+        });
       }
       // 视觉：三段各错一点角度，否则三道光叠成一条、看不出「三才」
       const spread = sp.spread ?? 0.35;
@@ -891,6 +900,7 @@ export class World {
           crit: false,
           color: elementColor(def.element),
           weight: 0.9,
+          tier: def.tier,
         });
       }
       this.hitStop = 0.026;
@@ -899,7 +909,7 @@ export class World {
 
     const crit = this.rollCrit(def);
     const dmg = this.rollDamage(def, target, crit);
-    this.dealSwordHit(target, dmg, crit, def.element, baseAng);
+    this.dealSwordHit(target, dmg, crit, def.element, baseAng, def.tier);
 
     // 青霜剑：暴击时顺着剑势穿透，连带目标身后的敌人
     if (crit && sp?.type === "pierceOnCrit") {
@@ -936,6 +946,7 @@ export class World {
           crit: true,
           color: elementColor(def.element),
           weight: 1.4,
+          tier: def.tier,
         });
         this.bursts.push({
           x: target.x,
@@ -950,7 +961,14 @@ export class World {
   }
 
   /** 打出一记剑光并结算伤害 */
-  private dealSwordHit(target: EnemyEntity, dmg: number, crit: boolean, element: string, ang: number): void {
+  private dealSwordHit(
+    target: EnemyEntity,
+    dmg: number,
+    crit: boolean,
+    element: string,
+    ang: number,
+    tier = 1,
+  ): void {
     this.applyHit(target, dmg, crit, element);
     const len = 30;
     this.slashes.push({
@@ -963,6 +981,7 @@ export class World {
       crit,
       color: elementColor(element),
       weight: Math.max(0.7, Math.min(2.2, 0.62 + dmg / 24)),
+      tier,
     });
     this.shake = Math.max(this.shake, crit ? 6 : 2);
   }
@@ -1873,7 +1892,7 @@ export class World {
       p.t -= dt;
       if (p.t <= 0 && p.enemy.hp > 0) {
         const ang = Math.atan2(p.enemy.y - this.player.y, p.enemy.x - this.player.x);
-        this.dealSwordHit(p.enemy, p.dmg, p.crit, p.element, ang);
+        this.dealSwordHit(p.enemy, p.dmg, p.crit, p.element, ang, p.tier ?? 1);
       }
     }
     this.pending = this.pending.filter((p) => p.t > 0);
