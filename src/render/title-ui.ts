@@ -1,5 +1,6 @@
 import { CHARACTERS, DIFFICULTIES, charUnlockCost, isCharUnlocked, weaponById } from "../config";
 import { TALENTS, talentCost, talentLevel } from "../game/meta";
+import { CODEX_TABS, codexTotal, seenCount } from "../game/codex";
 import type { CharacterDef } from "../config";
 import type { World } from "../game/world";
 
@@ -124,7 +125,7 @@ export function hitTalent(x: number, y: number): string | null {
 /** 返回全局道体序号（不是页内序号） */
 /** 标题页左上角的「图鉴」按钮 */
 export function codexButtonRect(): { x: number; y: number; w: number; h: number } {
-  return { x: 28, y: 78, w: 118, h: 32 };
+  return { x: 28, y: 78, w: 152, h: 32 };
 }
 
 export function hitCodexButton(x: number, y: number): boolean {
@@ -618,7 +619,8 @@ export function drawTitle(
     ctx.textAlign = "center";
     ctx.font = `600 13px ${FONT}`;
     ctx.fillStyle = on ? "#e8c877" : "rgba(232,226,214,0.62)";
-    ctx.fillText("图 鉴 · C", r.x + r.w / 2, r.y + r.h / 2);
+    const seenAll = CODEX_TABS.reduce((n, t) => n + seenCount(t.kind, w.meta), 0);
+    ctx.fillText(`图 鉴 ${seenAll}/${codexTotal()} · C`, r.x + r.w / 2, r.y + r.h / 2);
   }
 
   const rects = titleRects();

@@ -449,6 +449,16 @@ function drawCard(
       ctx.fillStyle = "rgba(196,220,232,0.75)";
       const ofName = STAT_NAME[lk.of] ?? (lk.of === "level" ? "境界" : lk.of === "weapons" ? "法宝" : lk.of);
       ctx.fillText(`每 ${lk.per} ${ofName} +${lk.value} ${STAT_NAME[lk.stat] ?? lk.stat}`, bx, ny);
+      ny += 20;
+    }
+
+    // 道具自带业障：卡片上直接点明，别等买完才发现
+    const cur = good.item?.curse ?? 0;
+    if (cur > 0 && ny < r.y + r.h - 56) {
+      ctx.textAlign = "left";
+      ctx.font = `500 12px ${FONT}`;
+      ctx.fillStyle = "rgba(214,150,120,0.8)";
+      ctx.fillText(`业障 ${cur} 条 · 气血上限 −${cur * 2}%（可还愿）`, bx, ny);
     }
   }
 
