@@ -81,6 +81,18 @@
     "harvestSettle": "waveClearMaterial * (1 + harvesting/100)",
     "earlyFinishBonusPer10s": 4
   },
+  "level": {
+    "xpBase": 8,
+    "xpGrowth": 1.28,
+    "maxLevel": 30
+  },
+  "loot": {
+    "groundCap": 50,
+    "reapGrowth": 1.05,
+    "reapMulMax": 4,
+    "bagReleaseRadius": 70,
+    "bagReleaseMax": 6
+  },
   "economy": {
     "rerollBase": 2,
     "rerollStep": 1,

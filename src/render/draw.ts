@@ -336,36 +336,48 @@ function drawLoots(ctx: CanvasRenderingContext2D, w: World, time: number): void 
       continue;
     }
 
+    // 材料是绿的（经验 + 金币双份），纯赏银是金的（只给钱），一眼分得开
+    const isGold = l.kind === "gold";
+    const tone = isGold ? "232,200,120" : "89,194,168";
+    const rr = l.bulk ? 13 : 8;
+
     // 锁定追踪中的拖尾，让玩家看清"它已经粘上你了"
     const sp = Math.hypot(l.vx, l.vy);
     if (l.lured && sp > 40) {
-      ctx.strokeStyle = "rgba(89,194,168,0.32)";
+      ctx.strokeStyle = `rgba(${tone},0.32)`;
       ctx.lineWidth = 2.5;
       ctx.beginPath();
       ctx.moveTo(l.x, l.y);
-      ctx.lineTo(l.x - (l.vx / sp) * 16, l.y - (l.vy / sp) * 16);
+      ctx.lineTo(l.x - (l.vx / sp) * (l.bulk ? 22 : 16), l.y - (l.vy / sp) * (l.bulk ? 22 : 16));
       ctx.stroke();
     }
 
-    const glow = ctx.createRadialGradient(l.x, l.y, 0, l.x, l.y, 16);
-    glow.addColorStop(0, "rgba(89,194,168,0.55)");
-    glow.addColorStop(1, "rgba(89,194,168,0)");
+    const glow = ctx.createRadialGradient(l.x, l.y, 0, l.x, l.y, rr * 2);
+    glow.addColorStop(0, `rgba(${tone},0.55)`);
+    glow.addColorStop(1, `rgba(${tone},0)`);
     ctx.fillStyle = glow;
     ctx.beginPath();
-    ctx.arc(l.x, l.y, 16, 0, TAU);
+    ctx.arc(l.x, l.y, rr * 2, 0, TAU);
     ctx.fill();
 
     ctx.save();
     ctx.translate(l.x, l.y);
     ctx.rotate(l.spin);
-    ctx.fillStyle = C.jade;
+    ctx.fillStyle = isGold ? "#e8c877" : C.jade;
     ctx.beginPath();
-    ctx.moveTo(0, -7);
-    ctx.lineTo(5, 0);
-    ctx.lineTo(0, 7);
-    ctx.lineTo(-5, 0);
+    ctx.moveTo(0, -rr);
+    ctx.lineTo(rr * 0.72, 0);
+    ctx.lineTo(0, rr);
+    ctx.lineTo(-rr * 0.72, 0);
     ctx.closePath();
     ctx.fill();
+    // 大份（袋中释放 / 地面合并出来的）中间点一颗亮芯
+    if (l.bulk) {
+      ctx.fillStyle = isGold ? "rgba(255,246,220,0.9)" : "rgba(226,255,238,0.9)";
+      ctx.beginPath();
+      ctx.arc(0, 0, rr * 0.26, 0, TAU);
+      ctx.fill();
+    }
     ctx.restore();
     ctx.restore();
   }

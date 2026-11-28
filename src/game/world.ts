@@ -151,6 +151,12 @@ const TIER_SUFFIX: Record<number, string> = {
 };
 export const MERGE_MAX_TIER = 5;
 
+/** 升到下一级需要的修为：8 × 1.28^level（8 / 10 / 13 / 17 / 22 …） */
+export function xpNeeded(level: number): number {
+  const cfg = BALANCE.level ?? { xpBase: 8, xpGrowth: 1.28 };
+  return Math.max(1, Math.round(cfg.xpBase * Math.pow(cfg.xpGrowth, level)));
+}
+
 /** 劫主出场延迟（秒）：先清一波小妖再压上来 */
 const BOSS_INTRO_DELAY = 8;
 /** 劫主锁波：倒计时走完后仍有这么多秒可斩首，期满遁走 */
@@ -171,6 +177,18 @@ export class World {
   timeLeft = 0;
   elapsed = 0;
   material = 0;
+  /** 修为：只由材料给（一份材料同时给经验与金币），升级只扣它 */
+  xp = 0;
+  level = 0;
+  xpNext = 8;
+  /** 攒着还没领的悟道次数：渡劫一次 +1，每升一级再 +1 */
+  pendingPicks = 0;
+  /** 上一波没捡完的材料袋子：下一波开场原地释放，经验金币都留着 */
+  bag: { xp: number; gold: number; count: number } = { xp: 0, gold: 0, count: 0 };
+  /** 采灵复利：每渡一劫 ×1.05，波末发放份数 = floor(采灵 × reapMul) */
+  reapMul = 1;
+  /** 本局靠采灵分到的材料总份数（结算用） */
+  reapTotal = 0;
   lastReward = 0;
   kills = 0;
   totalDamage = 0;
@@ -333,6 +351,13 @@ export class World {
     this.material = start ? (this.charDef.multipliers?.startMaterial ?? 0) : 0;
     this.kills = 0;
     this.totalDamage = 0;
+    this.xp = 0;
+    this.level = 0;
+    this.xpNext = xpNeeded(0);
+    this.pendingPicks = 0;
+    this.bag = { xp: 0, gold: 0, count: 0 };
+    this.reapMul = 1;
+    this.reapTotal = 0;
     this.bossSlain = [];
     this.insightPicks = [];
     this.bonuses = {};
@@ -736,21 +761,53 @@ export class World {
 
     // 无序：每劫开局赌一把
     this.grantRandomPerWave();
+
+    // 上一劫没捡完的材料，在开局这一刻围着玩家落出来（经验金币都在，不用你再掏钱）
+    this.releaseBag();
   }
 
   private endWave(): void {
     this.timeLeft = 0;
     this.enemies = [];
     this.projectiles = [];
+    // 没捡完的材料打包进袋子：下一波开场再落出来，经验金币全留着，不会单方面变成钱
     for (const l of this.loots) {
-      if (l.kind === "stone") this.material += l.value;
-      else this.player.hp = Math.min(this.player.maxHp, this.player.hp + l.value);
+      if (l.kind === "fruit") {
+        this.player.hp = Math.min(this.player.maxHp, this.player.hp + l.value);
+      } else {
+        this.bag.gold += l.value;
+        this.bag.xp += l.xp ?? 0;
+        this.bag.count += 1;
+      }
     }
     this.loots = [];
+    if (this.bag.count > 0) {
+      this.setTip(`袋中 ${this.bag.count} 份材料 · 下一劫开场落出来`);
+    }
 
     // 劫赏：每渡一劫得一笔灵石，保证坊市有得买；劫主遁走则只给三成
     this.lastReward = this.bossEscaped ? Math.ceil((3 + this.wave) / 3) : 3 + this.wave;
     this.material += this.lastReward;
+
+    // 采灵：唯一的复利。波末按当前采灵值分材料，分完自己涨 5%，滚雪球
+    const reap = this.reapNow();
+    if (reap > 0) {
+      this.material += reap;
+      this.gainXp(reap);
+      this.reapTotal += reap;
+      this.floaters.push({
+        x: this.player.x,
+        y: this.player.y - 92,
+        vy: -20,
+        text: `采灵 +${reap}`,
+        color: "#9fe0a8",
+        life: 1.8,
+        maxLife: 1.8,
+        size: 20,
+      });
+    }
+    const cfgLoot = BALANCE.loot ?? {};
+    this.reapMul = Math.min(cfgLoot.reapMulMax ?? 4, this.reapMul * (cfgLoot.reapGrowth ?? 1.05));
     if (this.bossEscaped) {
       this.shake = Math.max(this.shake, 14);
       this.floaters.push({
@@ -771,9 +828,9 @@ export class World {
       this.settleRun();
       return;
     }
-    // 渡劫之后先悟道，再进货
-    this.rollInsights();
-    this.phase = "insight";
+    // 渡劫本身给一次悟道；升级攒下的次数也在这一起领
+    this.pendingPicks += 1;
+    this.openInsight();
   }
 
   /** 悟道词条过滤：远程/召唤类只发给能用到它们的道体 */
@@ -810,7 +867,24 @@ export class World {
     this.insightPicks.push(def.name);
     this.insightOptions = [];
     this.setTip(`悟道 · ${def.name}`);
-    this.phase = "shop";
+    // 手里还攒着次数（升级 / 渡劫）就继续领，领完才进货
+    this.openInsight();
+    return true;
+  }
+
+  /** 还有攒着的悟道就再发一轮选项，否则进坊市 */
+  private openInsight(): void {
+    if (this.pendingPicks > 0) {
+      this.pendingPicks -= 1;
+      this.rollInsights();
+      this.phase = "insight";
+      return;
+    }
+    this.enterShop();
+  }
+
+  /** 进坊市：铺货、清选中、换货价回到起始 */
+  private enterShop(): void {
     fillShop(this.shop, shopSlotCount(this.stats), {
       // 前两劫一定要有一件法宝：否则开局坊市可能四格全是丹药，第一劫无从构建
       guaranteeWeapon: this.wave <= 2,
@@ -823,7 +897,7 @@ export class World {
     });
     this.shop.sellSelect = -1;
     this.shop.rerollCost = BALANCE.economy.rerollBase;
-    return true;
+    this.phase = "shop";
   }
 
   continueFromShop(): void {
@@ -2564,21 +2638,14 @@ export class World {
       });
     }
 
-    // 灵石面值随劫数走：20 波长局里后期一件玄品要 90+，面值还停在 1 就永远买不起
+    // 材料面值随劫数走：20 波长局里后期一件玄品要 90+，面值还停在 1 就永远买不起
     const gem = Math.max(1, Math.round((1 + Math.floor((this.wave - 1) / 4)) * (1 + this.suctionBonus)));
     const drops = e.boss ? 10 : e.def.radius >= 22 ? 2 : 1;
+    // 劫主是「只给钱」的那一类：10 份里 4 份纯赏银，其余是能给修为的材料
+    const goldOnly = e.boss ? 4 : 0;
     for (let i = 0; i < drops; i++) {
-      this.loots.push({
-        kind: "stone",
-        lured: false,
-        x: e.x + rand(-6, 6),
-        y: e.y + rand(-6, 6),
-        vx: 0,
-        vy: 0,
-        value: gem,
-        spin: rand(0, Math.PI * 2),
-        life: LOOT_LIFE,
-      });
+      const kind: Loot["kind"] = i >= drops - goldOnly ? "gold" : "mat";
+      this.pushLoot(kind, e.x + rand(-6, 6), e.y + rand(-6, 6), gem, kind === "mat" ? gem : 0);
     }
   }
 
@@ -3419,6 +3486,137 @@ export class World {
     }
   }
 
+  /** 拾取时在掉落点冒一行小字（只有大份 / 袋中释放的那种才冒，免得刷屏） */
+  private popLootText(l: Loot, text: string, color: string): void {
+    this.floaters.push({
+      x: l.x,
+      y: l.y - 10,
+      vy: -30,
+      text,
+      color,
+      life: 1.1,
+      maxLife: 1.1,
+      size: 16,
+    });
+  }
+
+  /**
+   * 掉一份东西到地上。地面有硬上限（默认 50 份）：
+   * 满了就并到离它最近的那一份上，价值和经验一分不丢。
+   */
+  private pushLoot(
+    kind: Loot["kind"],
+    x: number,
+    y: number,
+    value: number,
+    xp = 0,
+    bulk = false,
+  ): void {
+    if (kind !== "fruit") {
+      const cap = BALANCE.loot?.groundCap ?? 50;
+      const ground = this.loots.filter((l) => l.kind !== "fruit");
+      if (ground.length >= cap) {
+        let best: Loot | null = null;
+        let bd = Infinity;
+        for (const l of ground) {
+          const d = Math.hypot(l.x - x, l.y - y);
+          if (d < bd) {
+            bd = d;
+            best = l;
+          }
+        }
+        if (best) {
+          best.value += value;
+          best.xp = (best.xp ?? 0) + xp;
+          best.bulk = true;
+          best.x = best.x * 0.6 + x * 0.4;
+          best.y = best.y * 0.6 + y * 0.4;
+          return;
+        }
+      }
+    }
+    this.loots.push({
+      kind,
+      lured: false,
+      x,
+      y,
+      vx: 0,
+      vy: 0,
+      value,
+      xp: kind === "mat" ? xp : undefined,
+      bulk,
+      spin: rand(0, Math.PI * 2),
+      // 灵果不过期，材料 / 赏银会闪掉（不然地上一直躺着旧账）
+      life: kind === "fruit" ? undefined : LOOT_LIFE,
+    });
+  }
+
+  /** 本劫波末能分到几份材料：采灵 × 复利，向下取整，负采灵一律不发 */
+  reapNow(): number {
+    const base = this.stats.harvesting ?? 0;
+    if (base <= 0) return 0;
+    return Math.floor(base * this.reapMul);
+  }
+
+  /** 加修为：满一档就升级，升级只扣经验，灵石一分不动 */
+  gainXp(n: number): void {
+    if (n <= 0) return;
+    this.xp += n;
+    const maxLevel = BALANCE.level?.maxLevel ?? 30;
+    while (this.level < maxLevel && this.xp >= this.xpNext) {
+      this.xp -= this.xpNext;
+      this.level += 1;
+      // 升一级欠一次悟道，等这一劫打完一起领
+      this.pendingPicks += 1;
+      this.xpNext = xpNeeded(this.level);
+      this.floaters.push({
+        x: this.player.x,
+        y: this.player.y - 64,
+        vy: -22,
+        text: `境界提升 · Lv.${this.level}`,
+        color: "#a8e0b0",
+        life: 1.8,
+        maxLife: 1.8,
+        size: 22,
+      });
+      this.bursts.push({
+        x: this.player.x,
+        y: this.player.y,
+        r: 130,
+        life: 0.6,
+        maxLife: 0.6,
+        color: "rgba(140,220,160,0.5)",
+      });
+    }
+  }
+
+  /** 上一劫打包进袋的材料，在本劫开场围着玩家落出来 */
+  private releaseBag(): void {
+    if (this.bag.count <= 0) return;
+    const gold = this.bag.gold;
+    const xp = this.bag.xp;
+    const count = this.bag.count;
+    this.bag = { xp: 0, gold: 0, count: 0 };
+    const cfg = BALANCE.loot ?? {};
+    const parts = Math.min(cfg.bagReleaseMax ?? 6, Math.max(1, count));
+    const r = cfg.bagReleaseRadius ?? 70;
+    for (let i = 0; i < parts; i++) {
+      const v = Math.floor(gold / parts) + (i === 0 ? gold % parts : 0);
+      const e = Math.floor(xp / parts) + (i === 0 ? xp % parts : 0);
+      if (v <= 0 && e <= 0) continue;
+      const ang = (Math.PI * 2 * i) / parts - Math.PI / 2;
+      this.pushLoot(
+        "mat",
+        this.player.x + Math.cos(ang) * r,
+        this.player.y + Math.sin(ang) * r,
+        v,
+        e,
+        true,
+      );
+    }
+    this.setTip(`袋中 ${count} 份材料落出来了 · 捡起即得经验与灵石`);
+  }
+
   private updateLoot(dt: number): void {
     const p = this.player;
     const lureR = LURE_R * (1 + (this.stats.harvesting ?? 0) / 100);
@@ -3469,8 +3667,15 @@ export class World {
               size: 18,
             });
           }
-        } else {
+        } else if (l.kind === "gold") {
+          // 只有钱的来源：赏银直接进灵石，一分修为都不给
           this.material += l.value;
+          if (l.bulk) this.popLootText(l, `+${l.value} 灵石`, "#e8c877");
+        } else {
+          // 材料：一份同时给经验与金币
+          this.material += l.value;
+          this.gainXp(l.xp ?? 0);
+          if (l.bulk) this.popLootText(l, `+${l.value} 材料`, "#9fe0a8");
         }
         l.value = 0;
       }

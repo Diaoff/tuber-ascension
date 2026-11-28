@@ -116,8 +116,14 @@ export interface EnemyEntity {
   dotTick?: number;
 }
 
+/**
+ * 地上的掉落物。
+ * - mat：材料（打怪掉的绿点），一份同时给经验与金币
+ * - gold：只给金币的来源（劫主那些「赏银」），不给经验
+ * - fruit：灵果，回血
+ */
 export interface Loot {
-  kind: "stone" | "fruit";
+  kind: "mat" | "gold" | "fruit";
   /** 一旦进入吸引半径就永不解锁，玩家跑远也追 */
   lured: boolean;
   /** 剩余寿命（秒）：归零就碎掉，过期前会闪烁 */
@@ -127,6 +133,10 @@ export interface Loot {
   vx: number;
   vy: number;
   value: number;
+  /** 材料带经验份数（gold / fruit 没有）：拾取时 value 进金币、xp 进修为 */
+  xp?: number;
+  /** 从袋子里释放出来的聚合份，画得大一圈 */
+  bulk?: boolean;
   spin: number;
 }
 

@@ -731,6 +731,37 @@ function drawFooter(ctx: CanvasRenderingContext2D, w: World, time: number): void
     ctx.restore();
   }
 
+  // 修为：等级 + 细条，让人看清离下一次悟道还差几份材料
+  const xpR = Math.max(0, Math.min(1, w.xp / Math.max(1, w.xpNext)));
+  ctx.textAlign = "left";
+  ctx.font = `600 13px ${FONT}`;
+  ctx.fillStyle = "#a8e0b0";
+  ctx.fillText(`Lv.${w.level}`, 380, FOOT_Y);
+  const bx = 420;
+  const bwd = 130;
+  const bht = 6;
+  ctx.fillStyle = "rgba(0,0,0,0.4)";
+  roundRect(ctx, bx, FOOT_Y - bht / 2, bwd, bht, bht / 2);
+  ctx.fill();
+  ctx.fillStyle = "#8fd6a8";
+  roundRect(ctx, bx, FOOT_Y - bht / 2, Math.max(bht, bwd * xpR), bht, bht / 2);
+  ctx.fill();
+  ctx.font = `500 11px ${FONT}`;
+  ctx.fillStyle = "rgba(159,224,168,0.7)";
+  ctx.fillText(`${w.xp} / ${w.xpNext}`, bx + bwd + 10, FOOT_Y);
+  if (w.bag.count > 0) {
+    ctx.fillStyle = "rgba(159,224,168,0.85)";
+    ctx.fillText(`袋 ${w.bag.count} 份 · 下劫开场落出`, bx + bwd + 86, FOOT_Y);
+  }
+
+  // 采灵：唯一的复利，波末按这个数分材料，分完自己涨
+  ctx.fillStyle = "rgba(232,226,214,0.5)";
+  ctx.fillText(
+    `采灵 ${w.stats.harvesting ?? 0} · 本劫 ${w.reapNow()} 份 · 复利 ×${w.reapMul.toFixed(2)}`,
+    720,
+    FOOT_Y,
+  );
+
   // 灵石
   ctx.textAlign = "right";
   ctx.font = `700 18px ${FONT}`;

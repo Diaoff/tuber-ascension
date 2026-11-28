@@ -164,7 +164,12 @@ export function drawInsight(
 
   ctx.font = `400 15px ${FONT}`;
   ctx.fillStyle = "rgba(214,206,190,0.7)";
-  ctx.fillText(`第 ${w.wave} 劫已渡 · 天地留一线机缘，择其一`, 640, 140);
+  const left = w.pendingPicks;
+  ctx.fillText(
+    `第 ${w.wave} 劫已渡 · 天地留一线机缘，择其一${left > 0 ? `　（还欠 ${left} 次）` : ""}`,
+    640,
+    140,
+  );
 
   const rects = insightRects();
   let hot = -1;

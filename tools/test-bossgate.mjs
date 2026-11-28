@@ -103,6 +103,7 @@ check("锁波只提示一次（gateStarted 不复位）", c.gateStarted === true
 
 // 4) 锁波中斩掉劫主 → 正常过劫、满额劫赏
 const beforeMat = c.material;
+const reapBefore = await page.evaluate(() => window.__world.reapNow());
 await page.evaluate(() => {
   const w = window.__world;
   const boss = w.enemies.find((e) => e.boss);
@@ -110,7 +111,11 @@ await page.evaluate(() => {
 });
 const d = await tick(0.1);
 check("斩掉劫主后正常过劫", d.phase === "insight" && !d.escaped, `phase ${d.phase} / escaped ${d.escaped}`);
-check("斩首给满额劫赏（3 + 5）", d.reward === 8 && d.material - beforeMat === 8, `reward ${d.reward} / 灵石 +${d.material - beforeMat}`);
+check(
+  "斩首给满额劫赏（3 + 5，外加采灵）",
+  d.reward === 8 && d.material - beforeMat === 8 + reapBefore,
+  `reward ${d.reward} / 灵石 +${d.material - beforeMat}（其中采灵 ${reapBefore}）`,
+);
 
 // 5) 锁波期满未斩 → 劫主遁走、只给三成
 const w5b = await boot(5);

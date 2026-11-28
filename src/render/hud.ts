@@ -64,6 +64,7 @@ export function drawHud(ctx: CanvasRenderingContext2D, w: World, time: number): 
   drawWaveInfo(ctx, w, time);
   drawBossBar(ctx, w);
   drawMaterial(ctx, w);
+  drawXp(ctx, w);
   drawDebug(ctx, w);
   drawHint(ctx, w, time);
   drawOverlay(ctx, w, time);
@@ -218,6 +219,38 @@ function drawMaterial(ctx: CanvasRenderingContext2D, w: World): void {
   ctx.fillText(String(w.material), x, y + 10);
 }
 
+/** 修为条：右上角灵石下面一条，左边写等级，袋里有剩料时再标一行 */
+function drawXp(ctx: CanvasRenderingContext2D, w: World): void {
+  const small = isCompact();
+  const right = uiW - (small ? 22 : 34);
+  const bw = small ? 84 : 112;
+  const bh = small ? 4 : 5;
+  const y = (small ? 14 : 26) + (small ? 27 : 33);
+  const r = Math.max(0, Math.min(1, w.xp / Math.max(1, w.xpNext)));
+
+  ctx.save();
+  ctx.textAlign = "right";
+  ctx.textBaseline = "middle";
+  ctx.font = small ? `700 11px ${FONT}` : `700 12px ${FONT}`;
+  ctx.fillStyle = "#a8e0b0";
+  ctx.fillText(`Lv.${w.level}`, right - bw - 6, y);
+
+  ctx.fillStyle = "rgba(0,0,0,0.45)";
+  roundRect(ctx, right - bw, y - bh / 2, bw, bh, bh / 2);
+  ctx.fill();
+  const fill = Math.max(bh, bw * r);
+  ctx.fillStyle = "#8fd6a8";
+  roundRect(ctx, right - bw, y - bh / 2, fill, bh, bh / 2);
+  ctx.fill();
+
+  if (w.bag.count > 0) {
+    ctx.font = small ? `600 10px ${FONT}` : `600 11px ${FONT}`;
+    ctx.fillStyle = "rgba(159,224,168,0.72)";
+    ctx.fillText(`袋 ${w.bag.count} 份下劫落出`, right, y + (small ? 13 : 15));
+  }
+  ctx.restore();
+}
+
 /** 底部法宝条：品阶色方块 + 名字，合璧后的名字能直接看出来 */
 function drawWeapons(ctx: CanvasRenderingContext2D, w: World): void {
   const small = isCompact();
@@ -342,7 +375,7 @@ function drawOverlay(ctx: CanvasRenderingContext2D, w: World, time: number): voi
   const leftRows: Array<[string, string, string]> = [
     ["击杀", `${w.kills}`, "rgba(232,226,214,0.86)"],
     ["均伤", `${w.avgDps.toFixed(1)}`, "rgba(232,226,214,0.86)"],
-    ["灵石", `${w.material}`, "#e8c877"],
+    ["灵石", `${w.material} · Lv.${w.level}`, "#e8c877"],
     ["法宝", `${w.weapons.length} 件`, "rgba(232,226,214,0.86)"],
     [
       "业障",
