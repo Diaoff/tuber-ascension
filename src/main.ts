@@ -99,15 +99,34 @@ let lastFrameAt = 0;
 let emaFrame = 16.7;
 let lowQ = false;
 let calmFrames = 0;
+let warmFrames = 0;
+let slowFrames = 0;
+
+/** 调试/截图用：手动锁定画质档，避免自适应把截图降成低画质 */
+declare global { interface Window { __setQuality?: (low: boolean) => void } }
+window.__setQuality = (low: boolean) => {
+  lowQ = low;
+  setLowFx(low);
+  dprCap = low ? 1 : 2;
+  resize();
+};
 
 function watchFrame(): void {
   const now = performance.now();
   if (lastFrameAt > 0) emaFrame = emaFrame * 0.85 + (now - lastFrameAt) * 0.15;
   lastFrameAt = now;
+  // 加载后的前 90 帧不算数：这时候首帧编译、贴图烘焙、字体栅格化都会拖慢
+  if (warmFrames < 90) {
+    warmFrames += 1;
+    return;
+  }
   if (!lowQ) {
-    if (emaFrame > 24) {
+    // 要「连续」慢了才降：偶发一两帧尖峰不该让整局都变糊
+    slowFrames = emaFrame > 26 ? slowFrames + 1 : 0;
+    if (slowFrames > 45) {
       lowQ = true;
       calmFrames = 0;
+      slowFrames = 0;
       setLowFx(true);
       dprCap = 1;
       resize();
@@ -127,6 +146,7 @@ function watchFrame(): void {
   } else {
     calmFrames = 0;
   }
+  if (!lowQ) slowFrames = 0;
 }
 
 function toLogical(e: PointerEvent): { x: number; y: number } {

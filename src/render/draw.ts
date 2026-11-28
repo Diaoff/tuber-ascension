@@ -61,35 +61,117 @@ export function drawWorld(
   ctx.restore();
 }
 
+let groundPat: CanvasPattern | null = null;
+
+/** 地面：错缝青砖，烘一次当 pattern 用，比每帧画几十条网格线便宜也耐看 */
+function groundPattern(ctx: CanvasRenderingContext2D): CanvasPattern | null {
+  if (groundPat) return groundPat;
+  const S = 96;
+  const cv = document.createElement("canvas");
+  cv.width = S;
+  cv.height = S;
+  const c = cv.getContext("2d");
+  if (!c) return null;
+  c.fillStyle = "#1a232a";
+  c.fillRect(0, 0, S, S);
+  // 砖面：上排两块、下排两块错半块，色差只留一点点
+  type Slab = [number, number, number, number, number];
+  const slabs: Slab[] = [
+    [0, 0, 48, 48, 0.012],
+    [48, 0, 48, 48, -0.01],
+    [24, 48, 48, 48, -0.014],
+    [72, 48, 48, 48, 0.01],
+    [0, 48, 24, 48, 0.01],
+    [96, 48, 24, 48, 0.01],
+  ];
+  for (const [x, y, w, h, tint] of slabs) {
+    c.fillStyle = tint > 0 ? `rgba(255,255,255,${tint})` : `rgba(0,0,0,${-tint})`;
+    c.fillRect(x, y, w, h);
+    // 砖棱：左上压一条亮边、右下压一条暗边，铺开才有石头的厚度
+    c.strokeStyle = "rgba(226,240,232,0.05)";
+    c.lineWidth = 1;
+    c.beginPath();
+    c.moveTo(x + 0.5, y + h - 0.5);
+    c.lineTo(x + 0.5, y + 0.5);
+    c.lineTo(x + w - 0.5, y + 0.5);
+    c.stroke();
+    c.strokeStyle = "rgba(0,0,0,0.16)";
+    c.beginPath();
+    c.moveTo(x + 0.5, y + h - 0.5);
+    c.lineTo(x + w - 0.5, y + h - 0.5);
+    c.lineTo(x + w - 0.5, y + 0.5);
+    c.stroke();
+  }
+  // 砖缝
+  c.strokeStyle = "rgba(8,12,14,0.5)";
+  c.lineWidth = 2;
+  c.beginPath();
+  c.moveTo(0, 48);
+  c.lineTo(S, 48);
+  c.moveTo(0, 0);
+  c.lineTo(S, 0);
+  c.moveTo(0, 96);
+  c.lineTo(S, 96);
+  c.moveTo(0, 0);
+  c.lineTo(0, 48);
+  c.moveTo(48, 0);
+  c.lineTo(48, 48);
+  c.moveTo(24, 48);
+  c.lineTo(24, 96);
+  c.moveTo(72, 48);
+  c.lineTo(72, 96);
+  c.stroke();
+  // 碎屑
+  let seed = 20261129;
+  const rnd = () => {
+    seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+    return seed / 0x7fffffff;
+  };
+  for (let k = 0; k < 40; k++) {
+    c.fillStyle = `rgba(170,200,186,${(0.03 + rnd() * 0.04).toFixed(3)})`;
+    c.fillRect(Math.floor(rnd() * S), Math.floor(rnd() * S), 1, 1);
+  }
+  groundPat = ctx.createPattern(cv, "repeat");
+  return groundPat;
+}
+
 function drawBackground(ctx: CanvasRenderingContext2D, w: World): void {
   const cx = w.cam.x + VIEW_W / 2;
   const cy = w.cam.y + VIEW_H / 2;
-  if (lowFx) {
-    // 低画质：满屏径向渐变每帧重建太贵，直接铺纯色
+  const pat = lowFx ? null : groundPattern(ctx);
+  if (!pat) {
+    // 低画质：满屏纹理和径向渐变都省掉，直接铺纯色
     ctx.fillStyle = "#161d22";
   } else {
-    const g = ctx.createRadialGradient(cx, cy, 60, cx, cy, 900);
-    g.addColorStop(0, "#1a2229");
-    g.addColorStop(1, C.bgEdge);
-    ctx.fillStyle = g;
+    ctx.fillStyle = pat;
   }
   ctx.fillRect(w.cam.x - 2, w.cam.y - 2, VIEW_W + 4, VIEW_H + 4);
+  if (pat) {
+    // 暗角：只压一点，石板纹理不能被吃掉
+    const g = ctx.createRadialGradient(cx, cy, 90, cx, cy, 1000);
+    g.addColorStop(0, "rgba(0,0,0,0)");
+    g.addColorStop(1, "rgba(4,8,10,0.42)");
+    ctx.fillStyle = g;
+    ctx.fillRect(w.cam.x - 2, w.cam.y - 2, VIEW_W + 4, VIEW_H + 4);
+  }
 
-  // 网格跟着相机走：只画视野里能看见的那几十条
-  ctx.strokeStyle = C.grid;
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  const gx0 = Math.floor(w.cam.x / 64) * 64;
-  const gy0 = Math.floor(w.cam.y / 64) * 64;
-  for (let x = gx0; x <= w.cam.x + VIEW_W; x += 64) {
-    ctx.moveTo(x, w.cam.y);
-    ctx.lineTo(x, w.cam.y + VIEW_H);
+  // 网格跟着相机走：只画视野里能看见的那几十条（有石板纹理时就不叠网格了，两套线会打架）
+  if (!pat) {
+    ctx.strokeStyle = C.grid;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    const gx0 = Math.floor(w.cam.x / 64) * 64;
+    const gy0 = Math.floor(w.cam.y / 64) * 64;
+    for (let x = gx0; x <= w.cam.x + VIEW_W; x += 64) {
+      ctx.moveTo(x, w.cam.y);
+      ctx.lineTo(x, w.cam.y + VIEW_H);
+    }
+    for (let y = gy0; y <= w.cam.y + VIEW_H; y += 64) {
+      ctx.moveTo(w.cam.x, y);
+      ctx.lineTo(w.cam.x + VIEW_W, y);
+    }
+    ctx.stroke();
   }
-  for (let y = gy0; y <= w.cam.y + VIEW_H; y += 64) {
-    ctx.moveTo(w.cam.x, y);
-    ctx.lineTo(w.cam.x + VIEW_W, y);
-  }
-  ctx.stroke();
 
   // 世界边界：只有跑到地图角落才看得见
   ctx.strokeStyle = C.wall;
@@ -880,6 +962,9 @@ function enemySprite(e: EnemyEntity): { img: HTMLCanvasElement; half: number } |
   const c = cv.getContext("2d");
   if (!c) return null;
   c.scale(S, S);
+  // 先带一圈冷色柔光画一遍轮廓，再压上本体：暗底上妖物才「立」得起来
+  c.shadowColor = "rgba(150,215,196,0.62)";
+  c.shadowBlur = 10;
   const fake = {
     ...e,
     x: half,
@@ -891,6 +976,8 @@ function enemySprite(e: EnemyEntity): { img: HTMLCanvasElement; half: number } |
     stunT: 0,
     dotDps: 0,
   } as EnemyEntity;
+  drawEnemyBody(c, fake, 0);
+  c.shadowBlur = 0;
   drawEnemyBody(c, fake, 0);
   const rec = { img: cv, half };
   enemySprites.set(key, rec);
@@ -1753,7 +1840,16 @@ function drawPlayer(
 
   // 身体
   const bodyCol = p.hurt > 0 ? "#ff8f76" : isQing ? "#c8dce6" : C.potato;
-  ctx.fillStyle = bodyCol;
+  // 薯身用径向渐变：左上受光、右下压暗，平面圆点才有体积
+  if (p.hurt > 0) {
+    ctx.fillStyle = bodyCol;
+  } else {
+    const g = ctx.createRadialGradient(-7, -8, 2, 2, 4, 26);
+    g.addColorStop(0, isQing ? "#f2fdff" : "#f6dcae");
+    g.addColorStop(0.55, bodyCol);
+    g.addColorStop(1, isQing ? "#7fa8bc" : C.potatoDark);
+    ctx.fillStyle = g;
+  }
   ctx.beginPath();
   ctx.ellipse(0, 0, 19, 17, 0, 0, TAU);
   ctx.fill();
@@ -1765,6 +1861,19 @@ function drawPlayer(
   ctx.ellipse(0, 7, 16, 9, 0, 0, Math.PI);
   ctx.fill();
   ctx.globalAlpha = blink;
+
+  // 轮廓：暗底上钉一圈更深的边，主体才不糊进地面
+  ctx.strokeStyle = "rgba(18,16,14,0.5)";
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.ellipse(0, 0, 19, 17, 0, 0, TAU);
+  ctx.stroke();
+
+  // 高光：左上一点，跟渐变一起给圆脸加光
+  ctx.fillStyle = "rgba(255,252,240,0.38)";
+  ctx.beginPath();
+  ctx.ellipse(-6.5, -7.5, 7.5, 4.6, -0.5, 0, TAU);
+  ctx.fill();
 
   if (isQing && w.weapons.length === 0) {
     // 剑修背剑，代替灵薯的芽（手里拿到法宝后就让位给真法宝）
