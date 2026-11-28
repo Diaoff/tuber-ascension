@@ -897,6 +897,13 @@ export class World {
     this.gateLeft = 0;
     this.gateStarted = false;
     this.bossEscaped = false;
+    // 阵纹：每劫开局自身脚边先落一枚虚阵（不占窍、不吃 mirrors）
+    const perWave = this.itemFlags.autoTurretPerWave ?? 0;
+    for (let i = 0; i < perWave; i++) {
+      const at = this.enemies[0];
+      const target = at ?? ({ x: this.player.x + 80, y: this.player.y } as EnemyEntity);
+      this.placeTurret(this.itemTurretDef(), target);
+    }
 
     // 紫霄：每劫开局自损气血（保底 1 点，不会自己把自己劈死）
     const selfDmg = this.ruleNum("self_damage_per_wave", 0);
@@ -2337,6 +2344,27 @@ export class World {
   }
 
   // ---------------------------------------------------------------- 阵法
+
+  /** 阵纹送的虚阵：一枚 8 秒、0.9 秒一炮，强度由 turretPowerPct 放大 */
+  private itemTurretDef(): WeaponDef {
+    const power = 1 + (this.itemFlags.turretPowerPct ?? 0) / 100;
+    return {
+      id: "item_void_turret",
+      name: "虚阵",
+      tier: 3,
+      class: "array",
+      slots: 0,
+      tags: [],
+      damage: 16 * power,
+      cooldown: 1,
+      range: 200,
+      critBonus: 0,
+      element: "metal",
+      price: 0,
+      special: { type: "array", mirrors: 1, interval: 0.9, duration: 8 },
+      desc: "阵纹自生的虚阵",
+    };
+  }
 
   /** 放置阵眼（阵盘 / 九宫阵）：同款最多 mirrors 枚，满员就空转 */
   private placeTurret(def: WeaponDef, target: EnemyEntity): void {

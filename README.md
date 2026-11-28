@@ -494,7 +494,7 @@ npm run dev
 | `shopRefresh` | `enterShop()` 铺完货 | `{ wave }` |
 | `buy` | `applyItem()` 末尾 | `{ kind, def }` |
 
-换局时 `bus.clear()`，靠 `offTag` 订阅的回调不会漏到下一局。现在接了 handler 的 special 是 `healOnKill`（噬纹）与 `nthHitThunder`（雷纹）；太极纹的护盾与镇纹的击退加伤不挂总线，直接走 `itemFlags` + `damagePlayer()` / `applyHit()` 里的分支——护盾有独立的 `player.shield / shieldT`，受伤时先扣盾，吃进去的伤害再按 `damageToShieldPct` 攒回盾，圈越厚越亮。遁影（幻纹）与每劫阵眼（阵纹）仍是数据保留，留给下一轮。
+换局时 `bus.clear()`，靠 `offTag` 订阅的回调不会漏到下一局。现在接了 handler 的 special 是 `healOnKill`（噬纹）、`nthHitThunder`（雷纹）与 `turretPerWave`（阵纹，每劫开局在脚边落一枚虚阵，8 秒 / 0.9 秒一炮，强度吃 `turretPowerPct`）；太极纹的护盾与镇纹的击退加伤不挂总线，直接走 `itemFlags` + `damagePlayer()` / `applyHit()` 里的分支——护盾有独立的 `player.shield / shieldT`，受伤时先扣盾，吃进去的伤害再按 `damageToShieldPct` 攒回盾，圈越厚越亮。遁影（幻纹）仍是数据保留，留给下一轮。
 
 
 ### 同款可以攒两件，但要自己合璧

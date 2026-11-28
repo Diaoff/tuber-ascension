@@ -186,6 +186,14 @@ const run = await page.evaluate(
     const dmgPlain = hpP - ePlain.hp;
     const zhen = { kb0, kb1, dmgPlain, dmgKnocked };
 
+    // 13) 阵纹：每劫开局送一枚虚阵
+    w.applyItem(byId("array_mark"));
+    w.startWave(3);
+    const turretW3 = w.turrets.length;
+    w.startWave(4);
+    const turretW4 = w.turrets.length;
+    const zhenMark = { turretW3, turretW4, power: w.itemFlags.turretPowerPct };
+
     // 10) 换局清干净：道具 / 链接 / 订阅全撤
     w.startRun("qingshuang");
     w.update = () => {};
@@ -209,6 +217,7 @@ const run = await page.evaluate(
       guarantee,
       taiji,
       zhen,
+      zhenMark,
       fresh,
       enemyId,
     };
@@ -276,6 +285,12 @@ fail(run.zhen.kb1 > run.zhen.kb0 * 1.5, "镇纹没把击退推远：" + JSON.str
 fail(
   Math.abs(run.zhen.dmgKnocked / run.zhen.dmgPlain - 1.2) < 0.08,
   "镇纹对被推开的妖物该 +20%：" + JSON.stringify(run.zhen),
+);
+// 13) 阵纹
+fail(run.zhenMark.power === 40, "阵纹强度没记进开关：" + run.zhenMark.power);
+fail(
+  run.zhenMark.turretW3 >= 1 && run.zhenMark.turretW4 >= 1,
+  "阵纹没在每劫开局落阵眼：" + JSON.stringify(run.zhenMark),
 );
 // 10) 换局
 fail(
