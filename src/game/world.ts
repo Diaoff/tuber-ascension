@@ -37,7 +37,9 @@ import type {
   PendingHit,
   ShopState,
   Slash,
+  StarBarrage,
   SwordArray,
+  Turret,
   WeaponAffix,
   WeaponInstance,
 } from "../types";
@@ -183,6 +185,10 @@ export class World {
   cam = { x: 0, y: 0 };
   /** 诛仙剑落下的剑阵 */
   arrays: SwordArray[] = [];
+  /** 阵盘 / 九宫阵落下的阵眼 */
+  turrets: Turret[] = [];
+  /** 周天星斗阵的进行中弹幕 */
+  barrages: StarBarrage[] = [];
 
   shop: ShopState = createShop();
   shopTip = "";
@@ -242,6 +248,8 @@ export class World {
     this.bossShots = [];
     this.pending = [];
     this.arrays = [];
+    this.turrets = [];
+    this.barrages = [];
     this.weapons = [];
     this.spawned = 0;
     this.spawnTimer = 0;
@@ -453,6 +461,8 @@ export class World {
     this.enemies = [];
     this.projectiles = [];
     this.minions = [];
+    this.turrets = [];
+    this.barrages = [];
     this.bossShots = [];
     this.bossTimer = cfg.boss ? BOSS_INTRO_DELAY : 0;
     this.bossSpawned = false;
@@ -814,6 +824,8 @@ export class World {
     }
 
     for (const inst of this.weapons) this.updateWeapon(inst, dt);
+    this.updateTurrets(dt);
+    this.updateBarrages(dt);
     for (const e of this.enemies) this.updateEnemy(e, dt);
     this.updateProjectiles(dt);
     this.updateBossShots(dt);
@@ -972,7 +984,9 @@ export class World {
         this.ringWave(def, target);
         break;
       case "array":
-        this.summonMinion(def);
+        if (def.special?.type === "turret") this.placeTurret(def, target);
+        else if (def.special?.type === "screenBarrage") this.castBarrage(def);
+        else this.summonMinion(def);
         break;
       default:
         this.shootBullet(def, target);
@@ -1374,6 +1388,197 @@ export class World {
     });
   }
 
+  // ---------------------------------------------------------------- 阵法
+
+  /** 放置阵眼（阵盘 / 九宫阵）：同款最多 mirrors 枚，满员就空转 */
+  private placeTurret(def: WeaponDef, target: EnemyEntity): void {
+    const sp = def.special ?? {};
+    const mirrors = Math.max(1, Number(sp.mirrors ?? 1));
+    const alive = this.turrets.filter((t) => t.id === def.id).length;
+    if (alive >= mirrors) return;
+
+    const duration = Number(sp.duration ?? 6);
+    const interval = Number(sp.interval ?? 0.6);
+    const link = Number(sp.linkRangeBonus ?? 0);
+    const baseRange = def.range * (1 + (this.stats.rangePct ?? 0) / 100);
+    // 九宫阵：一次成阵的几枚互为犄角，射程 +25%（最多叠两枚的加成）
+    const range = baseRange * (1 + link * Math.min(2, mirrors - 1));
+    const dmg =
+      def.damage *
+      (1 + (this.stats.damagePct ?? 0) / 100) *
+      (1 + (this.stats.engineering ?? 0) / 100);
+
+    const toPlace = mirrors - alive;
+    const ang0 = Math.atan2(target.y - this.player.y, target.x - this.player.x);
+    const ring = mirrors > 1 ? 78 : 0;
+
+    for (let i = 0; i < toPlace; i++) {
+      const a = ang0 + (i / mirrors) * Math.PI * 2;
+      const px = clamp(target.x + Math.cos(a) * ring, 14, WORLD_W - 14);
+      const py = clamp(target.y + Math.sin(a) * ring, 14, WORLD_H - 14);
+      this.turrets.push({
+        id: def.id,
+        x: px,
+        y: py,
+        r: 16,
+        cd: interval * 0.4,
+        interval,
+        damage: dmg,
+        range,
+        life: duration,
+        maxLife: duration,
+        element: def.element,
+        tier: def.tier,
+        critBonus: def.critBonus,
+        rot: rand(0, Math.PI * 2),
+        flash: 0,
+      });
+      this.bursts.push({
+        x: px,
+        y: py,
+        r: 30,
+        life: 0.3,
+        maxLife: 0.3,
+        color: "rgba(232,195,125,0.5)",
+      });
+    }
+    this.shake = Math.max(this.shake, 2);
+  }
+
+  private updateTurrets(dt: number): void {
+    for (const t of this.turrets) {
+      t.life -= dt;
+      t.flash = Math.max(0, t.flash - dt * 4);
+      if (t.life <= 0) continue;
+      t.cd -= dt;
+      if (t.cd > 0) continue;
+      const target = this.nearestEnemyFrom(t.x, t.y, t.range);
+      if (!target) {
+        // 没目标就快速重试，不白白吃掉一个 interval
+        t.cd = 0.15;
+        continue;
+      }
+      t.cd = t.interval;
+      t.flash = 1;
+      this.turretShot(t, target);
+    }
+    this.turrets = this.turrets.filter((t) => t.life > 0);
+  }
+
+  private turretShot(t: Turret, target: EnemyEntity): void {
+    const ang = Math.atan2(target.y - t.y, target.x - t.x);
+    const speed = 520;
+    const crit = Math.random() * 100 < (this.stats.crit ?? 0) + t.critBonus;
+    const dmg = t.damage * (crit ? BALANCE.formulas.damage.critMultiplier : 1);
+    this.projectiles.push({
+      kind: "bullet",
+      x: t.x,
+      y: t.y,
+      vx: Math.cos(ang) * speed,
+      vy: Math.sin(ang) * speed,
+      r: 4,
+      damage: dmg,
+      crit,
+      pierce: 0,
+      life: Math.min(1.1, t.range / speed + 0.25),
+      maxLife: 1.1,
+      hit: new Set<EnemyEntity>(),
+      explodeRadius: 0,
+      element: t.element,
+      color: elementColor(t.element, "#e8c37d"),
+      radius: 0,
+      growth: 0,
+      tx: target.x,
+      ty: target.y,
+      speed,
+    });
+  }
+
+  /** 周天星斗阵：开一次，持续数秒的全屏星斗弹幕 */
+  private castBarrage(def: WeaponDef): void {
+    const sp = def.special ?? {};
+    const dmg =
+      def.damage *
+      (1 + (this.stats.damagePct ?? 0) / 100) *
+      (1 + (this.stats.engineering ?? 0) / 100);
+    this.barrages.push({
+      t: 0,
+      duration: Number(sp.duration ?? 5),
+      interval: Number(sp.interval ?? 0.16),
+      count: Number(sp.count ?? 8),
+      damage: dmg,
+      element: def.element && def.element !== "none" ? def.element : "thunder",
+      tier: def.tier,
+      critBonus: def.critBonus,
+      cd: 0,
+    });
+    this.shake = Math.max(this.shake, 5);
+  }
+
+  private updateBarrages(dt: number): void {
+    for (const b of this.barrages) {
+      b.t += dt;
+      b.cd -= dt;
+      if (b.cd <= 0 && b.t <= b.duration) {
+        b.cd = b.interval;
+        this.spawnStars(b);
+      }
+    }
+    this.barrages = this.barrages.filter((b) => b.t <= b.duration + 0.3);
+  }
+
+  /** 星斗从视野四边落进来，朝视野内的随机点飞 */
+  private spawnStars(b: StarBarrage): void {
+    const camL = this.cam.x;
+    const camT = this.cam.y;
+    const speed = 560;
+    for (let i = 0; i < b.count; i++) {
+      const side = Math.random();
+      let x: number;
+      let y: number;
+      if (side < 0.45) {
+        x = camL + rand(-20, VIEW_W + 20);
+        y = camT - 14;
+      } else if (side < 0.7) {
+        x = camL - 14;
+        y = camT + rand(0, VIEW_H);
+      } else if (side < 0.95) {
+        x = camL + VIEW_W + 14;
+        y = camT + rand(0, VIEW_H);
+      } else {
+        x = camL + rand(0, VIEW_W);
+        y = camT + VIEW_H + 14;
+      }
+      const tx = camL + rand(60, VIEW_W - 60);
+      const ty = camT + rand(60, VIEW_H - 60);
+      const ang = Math.atan2(ty - y, tx - x);
+      const crit = Math.random() * 100 < (this.stats.crit ?? 0) + b.critBonus;
+      this.projectiles.push({
+        kind: "bullet",
+        x,
+        y,
+        vx: Math.cos(ang) * speed,
+        vy: Math.sin(ang) * speed,
+        r: 5,
+        damage: b.damage * (crit ? BALANCE.formulas.damage.critMultiplier : 1),
+        crit,
+        pierce: 0,
+        life: 1.2,
+        maxLife: 1.2,
+        hit: new Set<EnemyEntity>(),
+        explodeRadius: 0,
+        element: b.element,
+        color: "#ffe08a",
+        star: true,
+        radius: 0,
+        growth: 0,
+        tx,
+        ty,
+        speed,
+      });
+    }
+  }
+
   private summonMinion(def: WeaponDef): void {
     const maxAlive = def.special?.maxAlive ?? 1;
     if (this.minions.length >= maxAlive) return;
@@ -1403,11 +1608,16 @@ export class World {
   }
 
   private nearestEnemy(range: number): EnemyEntity | null {
+    return this.nearestEnemyFrom(this.player.x, this.player.y, range);
+  }
+
+  /** 从任意点找射程内最近的敌人（阵眼用） */
+  nearestEnemyFrom(x: number, y: number, range: number): EnemyEntity | null {
     let best: EnemyEntity | null = null;
     let bestD = range * range;
     for (const e of this.enemies) {
       if (e.hp <= 0) continue;
-      const d = (e.x - this.player.x) ** 2 + (e.y - this.player.y) ** 2;
+      const d = (e.x - x) ** 2 + (e.y - y) ** 2;
       if (d < bestD) {
         bestD = d;
         best = e;

@@ -37,6 +37,7 @@ export function drawWorld(
   drawLoots(ctx, w, time);
   drawTelegraphs(ctx, w, time);
   drawSwordArrays(ctx, w);
+  drawTurrets(ctx, w, time);
   drawBursts(ctx, w);
   for (const e of w.enemies) drawEnemy(ctx, e, time);
   drawProjectiles(ctx, w);
@@ -151,6 +152,26 @@ function drawProjectiles(ctx: CanvasRenderingContext2D, w: World): void {
       continue;
     }
 
+    // 星斗：发光的小星点 + 十字光芒，和箭矢区分开
+    if (p.star) {
+      const g2 = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, 12);
+      g2.addColorStop(0, "rgba(255,240,190,0.9)");
+      g2.addColorStop(1, "rgba(255,224,138,0)");
+      ctx.fillStyle = g2;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 12, 0, TAU);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(255,244,200,0.85)";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(p.x - 7, p.y);
+      ctx.lineTo(p.x + 7, p.y);
+      ctx.moveTo(p.x, p.y - 7);
+      ctx.lineTo(p.x, p.y + 7);
+      ctx.stroke();
+      continue;
+    }
+
     // 箭矢：沿速度方向拉伸
     const ang = Math.atan2(p.vy, p.vx);
     ctx.save();
@@ -165,6 +186,66 @@ function drawProjectiles(ctx: CanvasRenderingContext2D, w: World): void {
     ctx.lineTo(-7, -4);
     ctx.closePath();
     ctx.fill();
+    ctx.restore();
+  }
+}
+
+
+/** 阵眼：土黄八边形卦盘，旋转外环 + 中心符文 + 剩余寿命弧 */
+function drawTurrets(ctx: CanvasRenderingContext2D, w: World, time: number): void {
+  for (const t of w.turrets) {
+    const fade = Math.min(1, t.life / 1.2);
+    ctx.save();
+    ctx.translate(t.x, t.y);
+    ctx.globalAlpha = 0.55 + 0.45 * fade;
+
+    const g = ctx.createRadialGradient(0, 0, 2, 0, 0, t.r + 24);
+    g.addColorStop(0, "rgba(255,224,150,0.45)");
+    g.addColorStop(1, "rgba(232,195,125,0)");
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(0, 0, t.r + 24, 0, TAU);
+    ctx.fill();
+
+    ctx.rotate(t.rot + time * 0.9);
+    ctx.strokeStyle = "rgba(255,232,170,0.95)";
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * TAU;
+      const px = Math.cos(a) * (t.r + 4);
+      const py = Math.sin(a) * (t.r + 4);
+      if (i) ctx.lineTo(px, py);
+      else ctx.moveTo(px, py);
+    }
+    ctx.closePath();
+    ctx.stroke();
+
+    ctx.strokeStyle = "rgba(232,195,125,0.75)";
+    ctx.lineWidth = 1.5;
+    for (let i = 0; i < 3; i++) {
+      const a = (i / 3) * TAU;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * 4, Math.sin(a) * 4);
+      ctx.lineTo(Math.cos(a) * (t.r - 3), Math.sin(a) * (t.r - 3));
+      ctx.stroke();
+    }
+
+    ctx.fillStyle = t.flash > 0.3 ? "rgba(255,244,200,0.95)" : "rgba(232,195,125,0.65)";
+    ctx.beginPath();
+    ctx.arc(0, 0, 4 + t.flash * 3, 0, TAU);
+    ctx.fill();
+    ctx.restore();
+
+    // 寿命弧：不随阵盘旋转，读起来才稳
+    ctx.save();
+    ctx.translate(t.x, t.y);
+    ctx.globalAlpha = 0.35 + 0.35 * fade;
+    ctx.strokeStyle = "rgba(232,195,125,0.8)";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(0, 0, t.r + 9, -Math.PI / 2, -Math.PI / 2 + TAU * Math.max(0, t.life / t.maxLife));
+    ctx.stroke();
     ctx.restore();
   }
 }

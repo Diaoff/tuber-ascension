@@ -182,6 +182,8 @@ export interface Projectile {
   /** 伤害属性，用于劫主骨甲的「火可破」判定 */
   element: string;
   color: string;
+  /** 星斗弹幕用：画成发光星点而不是箭矢 */
+  star?: boolean;
   /** 环形音波用 */
   radius: number;
   growth: number;
@@ -216,6 +218,42 @@ export interface Minion {
   life: number;
   wobble: number;
   flash: number;
+}
+
+/** 阵眼：落地后固定不动，按间隔朝射程内最近的敌人开火（阵盘 / 九宫阵） */
+export interface Turret {
+  /** 原始法宝 id，用来判断「场上同款阵眼」数量 */
+  id: string;
+  x: number;
+  y: number;
+  r: number;
+  /** 距下一次开火 */
+  cd: number;
+  interval: number;
+  damage: number;
+  range: number;
+  life: number;
+  maxLife: number;
+  element: string;
+  tier: number;
+  critBonus: number;
+  /** 绘制用的旋转相位 */
+  rot: number;
+  /** 开火闪烁 0~1 */
+  flash: number;
+}
+
+/** 周天星斗阵：持续 duration 秒、每 interval 秒从视野边缘撒 count 颗星 */
+export interface StarBarrage {
+  t: number;
+  duration: number;
+  interval: number;
+  count: number;
+  damage: number;
+  element: string;
+  tier: number;
+  critBonus: number;
+  cd: number;
 }
 
 export type ShopKind = "weapon" | "pill" | "material" | "daoMark" | "accessory";

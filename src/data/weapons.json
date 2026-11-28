@@ -366,7 +366,7 @@
         "support"
       ],
       "damage": 8,
-      "cooldown": 0.6,
+      "cooldown": 3.0,
       "range": 180,
       "critBonus": 0,
       "element": "earth",
@@ -390,7 +390,7 @@
         "support"
       ],
       "damage": 7,
-      "cooldown": 0.6,
+      "cooldown": 8.0,
       "range": 200,
       "critBonus": 0,
       "element": "earth",
