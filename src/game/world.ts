@@ -34,6 +34,16 @@ const LURE_MAX = 1200;
 
 export type BuyResult = "ok" | "poor" | "slots" | "empty";
 
+/** 品阶表：合璧产物命名与上限 */
+const TIER_SUFFIX: Record<number, string> = {
+  1: "凡品",
+  2: "灵品",
+  3: "宝品",
+  4: "仙品",
+  5: "道品",
+};
+const MERGE_MAX_TIER = 5;
+
 export interface Burst {
   x: number;
   y: number;
@@ -121,7 +131,7 @@ export class World {
     this.player.hp = this.stats.maxHp;
 
     const startId = CHARACTER.startWeapon;
-    if (startId) this.weapons.push({ def: weaponById(startId), cd: 0.25 });
+    if (startId) this.weapons.push(this.makeWeapon(weaponById(startId), 0.25));
 
     this.startWave(1);
   }
@@ -164,6 +174,58 @@ export class World {
       this.bonuses[k] = (this.bonuses[k] ?? 0) + v;
     }
     this.recomputeStats();
+  }
+
+  // ---------------------------------------------------------------- 合璧
+
+  private makeWeapon(def: WeaponDef, cd = 0.3): WeaponInstance {
+    return { def, cd, baseId: def.id, baseName: def.name, tier: def.tier };
+  }
+
+  /** 自动合璧：同名同阶两件 → 上一阶。可能连锁（两件灵品再合宝品）。 */
+  private tryMergeAll(): string[] {
+    const merged: string[] = [];
+    let guard = 0;
+    while (guard++ < 16) {
+      let hit = false;
+      for (let i = 0; i < this.weapons.length && !hit; i++) {
+        for (let j = i + 1; j < this.weapons.length; j++) {
+          const a = this.weapons[i];
+          const b = this.weapons[j];
+          if (!a.baseId || !b.baseId) continue;
+          if (a.baseId !== b.baseId || a.tier !== b.tier) continue;
+          if (a.tier >= MERGE_MAX_TIER) continue;
+          const next = this.mergeTwo(a, b);
+          this.weapons[i] = next;
+          this.weapons.splice(j, 1);
+          merged.push(next.def.name);
+          hit = true;
+          break;
+        }
+      }
+      if (!hit) break;
+    }
+    return merged;
+  }
+
+  private mergeTwo(a: WeaponInstance, b: WeaponInstance): WeaponInstance {
+    const tier = a.tier + 1;
+    const def: WeaponDef = {
+      ...a.def,
+      name: `${a.baseName}·${TIER_SUFFIX[tier] ?? "道品"}`,
+      tier,
+      damage: Math.round(a.def.damage * 2.2),
+      cooldown: +(a.def.cooldown * 0.92).toFixed(2),
+      range: Math.round(a.def.range * 1.08),
+      price: Math.round(a.def.price * 2.4),
+    };
+    return {
+      def,
+      cd: Math.min(a.cd, b.cd, 0.3),
+      baseId: a.baseId,
+      baseName: a.baseName,
+      tier,
+    };
   }
 
   get usedSlots(): number {
@@ -233,14 +295,20 @@ export class World {
         this.setTip("灵窍已满");
         return "slots";
       }
-      if (good.weapon) this.weapons.push({ def: good.weapon, cd: 0.3 });
+      if (good.weapon) this.weapons.push(this.makeWeapon(good.weapon, 0.3));
     } else if (good.effect) {
       this.applyEffect(good.effect);
     }
     this.material -= good.price;
     this.shop.slots[index] = null;
     this.shop.locked[index] = false;
-    this.setTip(`已购得 ${good.name}`);
+
+    const merged = good.kind === "weapon" ? this.tryMergeAll() : [];
+    if (merged.length) {
+      this.setTip(`合璧！${good.name} → ${merged[merged.length - 1]}`);
+    } else {
+      this.setTip(`已购得 ${good.name}`);
+    }
     return "ok";
   }
 

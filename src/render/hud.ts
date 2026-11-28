@@ -22,8 +22,17 @@ function roundRect(
   ctx.closePath();
 }
 
+const TIER_C: Record<number, string> = {
+  1: "#cfc8b6",
+  2: "#7cc47f",
+  3: "#6fb3e0",
+  4: "#b58ce0",
+  5: "#e2c069",
+};
+
 export function drawHud(ctx: CanvasRenderingContext2D, w: World, time: number): void {
   drawHealth(ctx, w);
+  drawWeapons(ctx, w);
   drawWaveInfo(ctx, w, time);
   drawMaterial(ctx, w);
   drawDebug(ctx, w);
@@ -100,6 +109,32 @@ function drawMaterial(ctx: CanvasRenderingContext2D, w: World): void {
   ctx.font = `700 18px ${FONT}`;
   ctx.fillStyle = "rgba(232,226,214,0.95)";
   ctx.fillText(String(w.material), x, y + 10);
+}
+
+/** 底部法宝条：品阶色方块 + 名字，合璧后的名字能直接看出来 */
+function drawWeapons(ctx: CanvasRenderingContext2D, w: World): void {
+  let x = 28;
+  const y = WORLD_H - 76;
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+  ctx.font = `500 12px ${FONT}`;
+
+  for (const inst of w.weapons) {
+    const color = TIER_C[inst.tier] ?? "#cfc8b6";
+    ctx.save();
+    ctx.translate(x + 5, y);
+    ctx.rotate(Math.PI / 4);
+    ctx.fillStyle = color;
+    ctx.globalAlpha = 0.9;
+    ctx.fillRect(-4, -4, 8, 8);
+    ctx.restore();
+
+    ctx.fillStyle = color;
+    ctx.globalAlpha = 0.8;
+    ctx.fillText(inst.def.name, x + 15, y);
+    ctx.globalAlpha = 1;
+    x += ctx.measureText(inst.def.name).width + 30;
+  }
 }
 
 function drawDebug(ctx: CanvasRenderingContext2D, w: World): void {

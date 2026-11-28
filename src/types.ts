@@ -70,6 +70,10 @@ export interface Floater {
 export interface WeaponInstance {
   def: WeaponDef;
   cd: number;
+  /** 合璧匹配用：原始法宝 id 与原名，升阶不改这两个字段 */
+  baseId: string;
+  baseName: string;
+  tier: number;
 }
 
 export type ProjectileKind = "bullet" | "shell" | "ring";

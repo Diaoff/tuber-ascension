@@ -163,3 +163,4 @@ console.log(
   `\n结果：${w.phase} | 用时 ${t.toFixed(1)}s | 击杀 ${w.kills} | 灵石 ${w.material} | 波次 ${w.wave} | 法宝 ${w.weapons.length} 件` ,
 );
 if (bought.length) console.log(`购得：${bought.join("、")}`);
+console.log(`最终法宝：${w.weapons.map((x) => `${x.def.name}(${x.def.damage.toFixed(0)})`).join("、")}`);

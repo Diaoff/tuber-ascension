@@ -32,10 +32,13 @@ if (process.env.GIVE === "1") {
     const { WEAPONS } = await import("/src/config.ts");
     const w = window.__world;
     w.weapons = [];
-    for (const id of ["peach_sword", "spirit_bow", "fire_talisman", "bronze_bell", "soul_banner"]) {
+    for (const id of ["peach_sword", "peach_sword", "spirit_bow", "fire_talisman", "bronze_bell"]) {
       const def = WEAPONS.find((x) => x.id === id);
-      if (def && w.usedSlots + def.slots <= w.slotLimit) w.weapons.push({ def, cd: 0.2 });
+      if (def && w.usedSlots + def.slots <= w.slotLimit) {
+        w.weapons.push({ def, cd: 0.2, baseId: def.id, baseName: def.name, tier: def.tier });
+      }
     }
+    if (typeof w.tryMergeAll === "function") w.tryMergeAll();
     w.startWave(6);
   });
   const chk = await page.evaluate(() => ({ wave: window.__world.wave, n: window.__world.weapons.length }));
