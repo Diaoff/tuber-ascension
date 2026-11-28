@@ -36,6 +36,20 @@ export const WORLD_H = 720;
 /** 一局打多少劫。M1 做 8 波验手感，M3 放长到 20 波走完整五层境界 */
 export const LAST_WAVE = 20;
 
+/** 五行配色：斩光与弹体共用，让不同法宝的攻击一眼能分 */
+const ELEMENT_COLOR: Record<string, string> = {
+  wood: "#8fe0a0",
+  water: "#6ec8ff",
+  metal: "#f2f3ff",
+  fire: "#ffab6b",
+  earth: "#e8c37d",
+  thunder: "#ffe08a",
+};
+
+function elementColor(element: string | undefined, fallback = "#ffffff"): string {
+  return (element && ELEMENT_COLOR[element]) || fallback;
+}
+
 /** 灵石/灵果的吸引半径与速度区间（低于玩家移速会永远吃不到） */
 const LURE_R = 280;
 const LURE_MIN = 380;
@@ -718,6 +732,8 @@ export class World {
       life: 0.14,
       maxLife: 0.14,
       crit,
+      color: elementColor(def.element),
+      weight: Math.max(0.85, Math.min(2.1, 0.7 + dmg / 20)),
     });
     this.shake = Math.max(this.shake, crit ? 6 : 2);
     this.hitStop = 0.026;
@@ -757,6 +773,23 @@ export class World {
         dmg *= falloff;
         this.pending.push({ t: 0.07 * i, enemy: target, dmg, element: def.element, crit: false });
       }
+      // 视觉：三段各错一点角度，否则三道光叠成一条、看不出「三才」
+      const spread = sp.spread ?? 0.35;
+      for (let i = 0; i < count; i++) {
+        const a = baseAng + (i - 1) * spread * 0.55;
+        const reach = Math.hypot(target.x - px, target.y - py) + 26;
+        this.slashes.push({
+          x1: px - Math.cos(a) * 8,
+          y1: py - Math.sin(a) * 8,
+          x2: px + Math.cos(a) * reach,
+          y2: py + Math.sin(a) * reach,
+          life: 0.12 + i * 0.05,
+          maxLife: 0.12 + i * 0.05,
+          crit: false,
+          color: elementColor(def.element),
+          weight: 0.9,
+        });
+      }
       this.hitStop = 0.026;
       return;
     }
@@ -790,7 +823,17 @@ export class World {
         tipY = h.e.y;
       }
       if (n > 0) {
-        this.slashes.push({ x1: px, y1: py, x2: tipX, y2: tipY, life: 0.18, maxLife: 0.18, crit: true });
+        this.slashes.push({
+          x1: px,
+          y1: py,
+          x2: tipX,
+          y2: tipY,
+          life: 0.18,
+          maxLife: 0.18,
+          crit: true,
+          color: elementColor(def.element),
+          weight: 1.4,
+        });
         this.bursts.push({
           x: target.x,
           y: target.y,
@@ -815,6 +858,8 @@ export class World {
       life: 0.14,
       maxLife: 0.14,
       crit,
+      color: elementColor(element),
+      weight: Math.max(0.7, Math.min(2.2, 0.62 + dmg / 24)),
     });
     this.shake = Math.max(this.shake, crit ? 6 : 2);
   }
@@ -900,7 +945,7 @@ export class World {
       hit: new Set<EnemyEntity>(),
       explodeRadius: 0,
       element: def.element,
-      color: "#dff3ff",
+      color: elementColor(def.element, "#dff3ff"),
       radius: 0,
       growth: 0,
       tx: target.x,

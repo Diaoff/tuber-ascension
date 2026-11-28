@@ -91,6 +91,10 @@ export interface Slash {
   life: number;
   maxLife: number;
   crit: boolean;
+  /** 斩光配色：按法宝五行取，缺省用白色 */
+  color?: string;
+  /** 线宽系数：重剑粗、快剑细 */
+  weight?: number;
 }
 
 /** 延迟结算的一击（三才剑的三段） */

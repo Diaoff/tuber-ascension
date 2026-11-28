@@ -720,19 +720,25 @@ function drawSlashes(ctx: CanvasRenderingContext2D, w: World): void {
     const cx = mx + (nx / nl) * off;
     const cy = my + (ny / nl) * off;
 
+    const stroke = s.color ?? (s.crit ? "#ffd76a" : "rgba(255,255,255,0.92)");
     ctx.save();
     ctx.globalAlpha = k;
-    ctx.strokeStyle = s.crit ? "#ffd76a" : "rgba(255,255,255,0.92)";
-    ctx.lineWidth = 2 + 5 * k;
+    ctx.strokeStyle = s.crit ? "#ffd76a" : stroke;
+    ctx.lineWidth = (2 + 5 * k) * (s.weight ?? 1);
     ctx.lineCap = "round";
+    // 五行色带一层辉光，让不同法宝的斩光在混战里也能分开
+    ctx.shadowColor = s.crit ? "#ffd76a" : stroke;
+    ctx.shadowBlur = (s.crit ? 16 : 9) * k;
     ctx.beginPath();
     ctx.moveTo(s.x1, s.y1);
     ctx.quadraticCurveTo(cx, cy, s.x2, s.y2);
     ctx.stroke();
 
-    ctx.fillStyle = "rgba(255,255,255,0.9)";
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = s.crit ? "#ffe9b0" : stroke;
+    ctx.globalAlpha = 0.95 * k;
     ctx.beginPath();
-    ctx.arc(s.x2, s.y2, 3 + 3 * k, 0, TAU);
+    ctx.arc(s.x2, s.y2, (3 + 3 * k) * (s.weight ?? 1), 0, TAU);
     ctx.fill();
     ctx.restore();
   }
