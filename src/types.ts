@@ -339,6 +339,39 @@ export interface StarBarrage {
 
 export type ShopKind = "weapon" | "pill" | "material" | "daoMark" | "accessory";
 
+/** 链接属性：每 per 点 of，给 stat 加 value（"每 10 点气血上限 +1 护甲" 这种） */
+export interface ItemLinkedRule {
+  stat: string;
+  of: "maxHp" | "level" | "weapons" | "slots" | string;
+  per: number;
+  value: number;
+}
+
+/** 需要写回调、塞不进属性表的道具效果 */
+export interface ItemSpecial {
+  type: string;
+  [k: string]: number | string;
+}
+
+export interface ItemDef {
+  id: string;
+  name: string;
+  category: ShopKind;
+  tier: number;
+  price: number;
+  consume?: boolean;
+  effect?: Record<string, number>;
+  linked?: ItemLinkedRule;
+  special?: ItemSpecial;
+  curse?: number;
+  desc: string;
+}
+
+/** 已购的永久道具：买定离手，不可移除 */
+export interface HeldItem {
+  def: ItemDef;
+}
+
 /** 业障：黑市货折价卖，代价是一条永久的负词条 */
 export interface CurseDeal {
   id: string;
@@ -362,6 +395,8 @@ export interface ShopGood {
   listPrice?: number;
   /** 黑市货带的业障，买下即永久生效 */
   curse?: CurseDeal;
+  /** 永久道具（道纹 / 配饰）：买下后进背包，属性与回调长期生效 */
+  item?: ItemDef;
 }
 
 export interface ShopState {

@@ -16,6 +16,7 @@ import {
 } from "../config";
 import type { BossMove, CharacterDef, EnemyDef, InsightDef, WaveDef, WeaponDef } from "../config";
 import { clamp, dist, pickWeighted, rand, randInt } from "../core/util";
+import { EventBus } from "./events";
 import { availableWeapons, createShop, fillShop, shopSlotCount } from "./shop";
 import {
   MetaState,
@@ -27,6 +28,9 @@ import {
   talentLevel,
 } from "./meta";
 import type {
+  HeldItem,
+  ItemDef,
+  ItemLinkedRule,
   BossHazard,
   BossShot,
   BossTele,
@@ -197,6 +201,18 @@ export class World {
   /** 本轮悟道的重投次数（每渡一劫清零，价格按 Brotato 的波数与次数公式涨） */
   insightRerolls = 0;
   insightRerollWave = 0;
+  /** 事件总线：道具的 special 与道体特性挂在这里，不再往主循环塞 if */
+  bus = new EventBus();
+  /** 已购的永久道具（道纹 / 配饰），买定离手 */
+  heldItems: HeldItem[] = [];
+  /** 链接属性规则表：每 per 点 of 给 stat 加 value */
+  linkedRules: ItemLinkedRule[] = [];
+  /** 非属性类的道具开关（materialDropPct / revive 等），按 key 累加 */
+  itemFlags: Record<string, number> = {};
+  /** 噬灵冷却：每次命中最多 0.1 秒回一次，避免高攻速把回血刷成无敌 */
+  lsCd = 0;
+  /** 命中计数（雷纹这类「每 N 次」的道具要用） */
+  hitCount = 0;
   lastReward = 0;
   kills = 0;
   totalDamage = 0;
@@ -367,6 +383,12 @@ export class World {
     this.bag = { xp: 0, gold: 0, count: 0 };
     this.reapMul = 1;
     this.reapTotal = 0;
+    this.heldItems = [];
+    this.linkedRules = [];
+    this.itemFlags = {};
+    this.lsCd = 0;
+    this.hitCount = 0;
+    this.bus.clear();
     this.bossSlain = [];
     this.insightPicks = [];
     this.bonuses = {};
@@ -478,6 +500,22 @@ export class World {
       1,
       12,
     );
+
+    // 链接属性：每 per 点 of，给 stat 加 value。依赖的 of 都已在上面算好，
+    // 所以放在最后一步（读的时候照 Brotato 的做法动态算，不预存死值）
+    for (const rule of this.linkedRules) {
+      const of =
+        rule.of === "level"
+          ? this.level
+          : rule.of === "weapons"
+            ? this.weapons.length
+            : rule.of === "slots"
+              ? base.slots
+              : (base[rule.of] ?? 0);
+      const add = Math.floor((of ?? 0) / Math.max(1, rule.per)) * rule.value;
+      if (add !== 0) base[rule.stat] = (base[rule.stat] ?? 0) + add;
+    }
+
     this.stats = base;
 
     if (this.player) {
@@ -515,6 +553,76 @@ export class World {
       max: set.tiers[set.tiers.length - 1].count,
       next: nextTier ? nextTier.count : 0,
     };
+  }
+
+  /**
+   * 永久道具：买定离手。
+   * 属性键进 bonuses，链接规则进 linkedRules，其余开关（materialDropPct / shopGuaranteeTier…）
+   * 进 itemFlags，需要回调的走事件总线。
+   */
+  applyItem(def: ItemDef): void {
+    this.heldItems.push({ def });
+    const statKeys = new Set<string>([
+      ...Object.keys(BALANCE.player as Record<string, number>),
+      "maxHpPct",
+      "speedPct",
+      "rangePct",
+      "shopSlots",
+      "slots",
+    ]);
+    const stats: Record<string, number> = {};
+    for (const [k, v] of Object.entries(def.effect ?? {})) {
+      if (statKeys.has(k)) stats[k] = v;
+      else this.itemFlags[k] = (this.itemFlags[k] ?? 0) + v;
+    }
+    if (Object.keys(stats).length) this.applyEffect(stats);
+    if (def.linked) {
+      this.linkedRules.push(def.linked);
+      this.recomputeStats();
+    }
+    // 道具自带业障：一条 2% 气血上限，可按「还愿」赎掉
+    const curses = def.curse ?? 0;
+    if (curses > 0) {
+      const deal: CurseDeal = {
+        id: `${def.id}_curse`,
+        name: `${def.name}业障`,
+        desc: `气血上限 -${curses * 2}%`,
+        effect: { maxHpPct: -curses * 2 },
+      };
+      this.debts.push(deal);
+      this.applyEffect(deal.effect);
+    }
+    this.registerItemSpecial(def);
+    this.bus.emit("buy", { kind: def.category, def });
+  }
+
+  /** 需要写回调的道具：挂到总线上，换局时由 bus.clear() 一并摘掉 */
+  private registerItemSpecial(def: ItemDef): void {
+    const sp = def.special;
+    if (!sp) return;
+    const tag = `item:${def.id}`;
+    if (sp.type === "healOnKill") {
+      const pct = (sp.pct as number) ?? 3;
+      this.bus.on(
+        "kill",
+        () => {
+          this.player.hp = Math.min(this.player.maxHp, this.player.hp + (this.player.maxHp * pct) / 100);
+        },
+        tag,
+      );
+    } else if (sp.type === "nthHitThunder") {
+      const every = Math.max(1, (sp.every as number) ?? 4);
+      const pct = (sp.pct as number) ?? 60;
+      this.bus.on(
+        "hit",
+        (p: { enemy: EnemyEntity; dmg: number }) => {
+          this.hitCount += 1;
+          if (this.hitCount % every !== 0) return;
+          if (p.enemy && p.enemy.hp > 0) this.thunderLink(p.enemy, p.dmg * (pct / 100));
+        },
+        tag,
+      );
+    }
   }
 
   private applyEffect(effect: Record<string, number>): void {
@@ -739,6 +847,7 @@ export class World {
     const cfg = waveByNum(n);
     this.wave = n;
     this.phase = "wave";
+    this.bus.emit("waveStart", { wave: n });
 
     // 破境：进新的一层境界时给一次固定增益，横幅提示
     const ri = realmIndexForWave(n);
@@ -817,6 +926,7 @@ export class World {
 
   private endWave(): void {
     this.timeLeft = 0;
+    this.bus.emit("waveEnd", { wave: this.wave });
     this.enemies = [];
     this.projectiles = [];
     // 没捡完的材料打包进袋子：下一波开场再落出来，经验金币全留着，不会单方面变成钱
@@ -993,9 +1103,11 @@ export class World {
       bossWave: !!waveByNum(this.wave)?.boss,
       noWeapon: this.hasRule("no_shop_weapon"),
       biasClass: this.hasRule("array_bias") ? "array" : undefined,
+      guaranteeTier: this.itemFlags.shopGuaranteeTier ?? 0,
     });
     this.shop.sellSelect = -1;
     this.shop.rerollCost = BALANCE.economy.rerollBase;
+    this.bus.emit("shopRefresh", { wave: this.wave });
     this.phase = "shop";
   }
 
@@ -1032,6 +1144,9 @@ export class World {
         return "slots";
       }
       if (good.weapon) this.weapons.push(this.makeWeapon(good.weapon, 0.3));
+    } else if (good.item) {
+      // 道纹 / 配饰：买定离手。属性、链接规则、回调一次性挂上
+      this.applyItem(good.item);
     } else if (good.effect) {
       // 药老：丹药收益 ×1.5（只乘丹药，不乘灵材）
       const pm = good.kind === "pill" ? this.charMult("pillEffect") : 1;
@@ -1084,6 +1199,7 @@ export class World {
       guaranteeWeapon: this.wave <= 2,
       noWeapon: this.hasRule("no_shop_weapon"),
       biasClass: this.hasRule("array_bias") ? "array" : undefined,
+      guaranteeTier: this.itemFlags.shopGuaranteeTier ?? 0,
     });
     this.shop.sellSelect = -1;
     return true;
@@ -1260,6 +1376,7 @@ export class World {
     const p = this.player;
     p.iframes = Math.max(0, p.iframes - dt);
     p.hurt = Math.max(0, p.hurt - dt);
+    this.lsCd = Math.max(0, this.lsCd - dt);
 
     const regen = this.stats.regen ?? 0;
     if (regen > 0) {
@@ -2659,10 +2776,12 @@ export class World {
     e.flash = 0.15;
     this.totalDamage += dmg;
 
+    // 噬灵：每次命中判一次，0.1 秒内不重复（Brotato 的 lifesteal 冷却），封顶 15%
     const lsMult = this.charMult("lifesteal");
     const ls = Math.min(0.15 * lsMult, ((this.stats.lifesteal ?? 0) / 100) * lsMult);
-    if (ls > 0) {
+    if (ls > 0 && this.lsCd <= 0) {
       this.player.hp = Math.min(this.player.maxHp, this.player.hp + dmg * ls);
+      this.lsCd = 0.1;
     }
 
     const dx = e.x - this.player.x;
@@ -2686,11 +2805,16 @@ export class World {
     // 紫霄：暴击即引雷，打到最近另一只（伤害六成，不递归）
     if (crit && this.hasRule("chain_thunder_on_crit")) this.thunderLink(e, dmg);
 
+    // 命中回调：雷纹这类「每 N 次命中落一道」的道具挂在这里
+    this.bus.emit("hit", { enemy: e, dmg, crit, element });
+
     if (e.hp <= 0) this.killEnemy(e);
   }
 
   private killEnemy(e: EnemyEntity): void {
     this.kills += 1;
+    // 击杀回调：噬纹回血、贪纹多掉一份材料都挂在这里
+    this.bus.emit("kill", { enemy: e });
 
     // 蜈蚣被劈开会断成两截，各带 45% 血量，断出来的不再分裂
     if (e.def.behavior === "splitter" && !e.gen) {
@@ -3563,6 +3687,39 @@ export class World {
     const dmg = Math.max(1, amount * (1 - reduction));
 
     p.hp -= dmg;
+
+    this.bus.emit("takeDamage", { amount, dmg });
+
+    if (p.hp <= 0) {
+      // 续命丹：留一口气，半血复活（每个丹药只顶一次）
+      const rev = (this.bonuses.revive ?? 0) + (this.itemFlags.revive ?? 0);
+      if (rev > 0) {
+        if (this.bonuses.revive) this.bonuses.revive -= 1;
+        else this.itemFlags.revive -= 1;
+        p.hp = Math.max(1, Math.round(this.player.maxHp * 0.5));
+        p.iframes = 1.2;
+        this.floaters.push({
+          x: p.x,
+          y: p.y - p.r - 24,
+          vy: -26,
+          text: "续命 · 留一口气",
+          color: "#f0d08a",
+          life: 2.0,
+          maxLife: 2.0,
+          size: 22,
+        });
+        this.bursts.push({
+          x: p.x,
+          y: p.y,
+          r: 160,
+          life: 0.6,
+          maxLife: 0.6,
+          color: "rgba(232,200,120,0.6)",
+        });
+        return;
+      }
+    }
+
     p.iframes = 0.6;
     p.hurt = 0.22;
     this.shake = Math.max(this.shake, 9);
@@ -3676,6 +3833,7 @@ export class World {
       // 升一级欠一次悟道，等这一劫打完一起领
       this.pendingPicks += 1;
       this.xpNext = xpNeeded(this.level);
+      this.bus.emit("levelUp", { level: this.level });
       this.floaters.push({
         x: this.player.x,
         y: this.player.y - 64,
@@ -3784,6 +3942,7 @@ export class World {
           this.gainXp(l.xp ?? 0);
           if (l.bulk) this.popLootText(l, `+${l.value} 材料`, "#9fe0a8");
         }
+        this.bus.emit("pickup", { loot: l });
         l.value = 0;
       }
     }

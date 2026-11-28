@@ -32,6 +32,8 @@ npm run dev
 | 袋子与地面 50 份上限 | 完成（没捡完的打包下劫释放，超限合并价值不丢） |
 | 武器类别套装 | 完成（同类别 2/3/4/5/6 把阶梯加成，合璧降档会回落） |
 | 悟道稀有度与换一批 | 完成（四选一 / Lv5 保妙悟 / Lv12 保顿悟 / 花灵石重摇） |
+| 道具系统（34 件买断） | 完成（灵材 / 道纹 / 配饰，属性 / 开关 / 链接 / 回调四路落地，自带业障可还愿） |
+| 事件总线 | 完成（9 个事件、同步派发、换局自动清订阅） |
 | 灵石吸引与锁定追踪 | 完成 |
 | 灵果回血、劫赏 | 完成 |
 | 20 波完整闭环 | 完成（约 11 分钟一局，可通关） |
@@ -447,6 +449,52 @@ npm run dev
 **换一批**：悟道界面底部一颗「换一批　N 灵石（现有 M）」按钮，按 R 也行。价格照抄商店刷新公式 `step = max(1, floor(0.4×wave))`、`first = floor(0.75×wave) + step`、第 n 次 `first + (n-1)×step`；每渡一劫清零计数。换一批只重摇四张，**不消耗攒下的悟道次数**；灵石不够时按钮变灰、点了只提示不扣钱。
 
 ![悟道四选一：Lv12 首张必是顿悟（金色），脚下「换一批 6 灵石」，副标题标着本境保底](docs/m17-insight.png)
+
+### 道具：买断制的一次性特化
+
+《土豆兄弟》的道具是「买了就永远生效」的一格被动，本作原来只有丹药与灵材（都是即时结算），道纹与配饰 34 件全躺在数据里没人卖。这轮把三类道具搬进坊市，**买定离手、不占灵窍**。
+
+落地方式按数据形状分四路，避免每加一件道具就改一次引擎：
+
+| 数据字段 | 去处 | 例子 |
+|---|---|---|
+| `effect` 里的属性键 | `applyEffect()` → `bonuses`（照常重算） | 太岁 气血 +20 / 回春 +1 |
+| `effect` 里的非属性键 | `itemFlags`（开关，不进属性表） | 贪纹 `materialDropPct 30`、心魔镜 `shopGuaranteeTier 4` |
+| `linked` | `linkedRules`，`recomputeStats()` 末尾按当前局面现算 | 玄铁「每 2 件法宝 +1 护甲」、护心镜「每 2 灵窍 +1 护甲」 |
+| `special` | 事件总线回调 | 噬纹 `healOnKill 3`、雷纹 `nthHitThunder`（每 4 击） |
+
+链接属性是「活的」：买法宝、合璧、开窍、炼化之后 `recomputeStats()` 会把 `linkedRules` 全部重算一遍，所以玄铁的护甲会随法宝件数涨落，不需要缓存也不需要手动刷新。`of` 支持 `level / weapons / slots / 任意 base 键`，公式 `add = floor(of / per) × value`。
+
+三条硬性规则：
+
+1. **噬灵 0.1 秒冷却**：噬灵（`lifesteal`）原来每次命中都按比例回血，多段近战一刀回满；现在同一只敌 0.1 秒内只吸一次。
+2. **续命丹复活**：`revive` 计数（丹药 `bonuses.revive` 与道具开关相加）在气血归零时触发，回到半血 + 1.2 秒无敌，不死。
+3. **道具自带业障**：`items.json` 里 `curse > 0` 的道具（贪纹 1、血魔珠 1、心魔镜 4）买入时进 `debts`，每条按气血上限 −2%，可按「还愿」赎掉。
+
+坊市货位概率也重排了：法宝 55% / 丹药 15% / 灵材 12% / 道纹 10%（第 5 劫起）/ 配饰余额（第 3 劫起），品阶门槛 `itemTierCap` 按 ≤2:2、≤5:3、≤9:4、其余 5 放开。卡片右上角挂「道纹 · 买定 / 配饰 · 买定」小签，底部居中显示已购道具件数。
+
+![坊市里的买断道具：太极纹（道纹）与心魔镜（配饰），太岁的链接行「每 40 气血 +1 回春」，底栏「道具 3 件」](docs/m18-items.png)
+
+### 事件总线：SPECIAL 不再写死在 update 里
+
+道具的「每次击杀回血」「每 N 次命中落雷」这类触发，本质是订阅游戏里发生的事。做一个极简 `EventBus`（`src/game/events.ts`）：同步派发、无优先级、`on(name, fn, tag)` 返回 id、`off(id)` / `offTag(tag)` / `emit` / `count` / `clear`。`emit` 时复制订阅数组，处理器里增删订阅不会打断本轮派发。
+
+九个事件与派发点：
+
+| 事件 | 何时发 | 载荷 |
+|---|---|---|
+| `waveStart` | `startWave()` 开头 | `{ wave }` |
+| `waveEnd` | `endWave()` 开头 | `{ wave }` |
+| `levelUp` | `gainXp()` 升级后 | `{ level }` |
+| `kill` | `killEnemy()` 开头 | `{ enemy }` |
+| `hit` | `applyHit()` 判定击杀前 | `{ enemy, damage, crit }` |
+| `takeDamage` | `damagePlayer()` 扣血后 | `{ amount }` |
+| `pickup` | `updateLoot()` 拾取成功 | `{ kind }` |
+| `shopRefresh` | `enterShop()` 铺完货 | `{ wave }` |
+| `buy` | `applyItem()` 末尾 | `{ kind, def }` |
+
+换局时 `bus.clear()`，靠 `offTag` 订阅的回调不会漏到下一局。目前只有 `healOnKill` 与 `nthHitThunder` 两个 special 接了 handler；其余（护体、遁影、每劫阵眼）数据保留但无 handler，不会崩——留给下一轮。
+
 
 ### 同款可以攒两件，但要自己合璧
 
@@ -1092,6 +1140,8 @@ game_2/
 │   ├── test-sets.mjs        武器套装 12 项：2/3/6 把阶梯 / 属性回落 / 未登记类别 / 合璧降档
 │   ├── test-rarity.mjs      悟道稀有度 14 项：四张不重 / Lv5 与 Lv12 保底 / 等级加权 / 换一批价与扣费
 │   ├── shot-insight.mjs     悟道四选一实拍：四卡 + 保底 + 换一批
+│   ├── test-items.mjs       道具冒烟 11 组：链接属性 / 开关 / 回血 / 雷纹 / 噬灵冷却 / 续命 / 品阶保底
+│   ├── shot-items.mjs       坊市道具实拍：买断卡 + linked 行 + 道具件数
 │   ├── shot-result.mjs      结算实拍（--win / --dead / --phone）
 │   ├── shot-title.mjs       选角分页实拍（第 1 页与第 4 页）
 │   └── shot-tier.mjs        品阶斩光对比（t1~t5 粗细与符纹）
@@ -1190,6 +1240,7 @@ node tools/test-meta.mjs    # 元进度冒烟：道行结算 / 只算一次 / �
 node tools/test-array.mjs   # 阵法冒烟：阵眼开火 / 同款上限 / 到寿消失 / 九宫阵联动 / 星斗弹幕
 node tools/test-special.mjs # 器符特效冒烟：雷珠链跳 / 万剑符剑雨 / 梵钟 + 镇魂符 / 追魂弩 / 落日弓光束 / 照妖镜 / 吸妖葫芦
 node tools/test-char.mjs    # 道体特性冒烟：暴伤 / 击退 / 噬灵 / 自家法宝倍率 / 丹药 / 自损 / 引雷 / 赌博 / 解锁 / 阵眼四条
+node tools/test-items.mjs   # 道具冒烟：链接属性随局面重算 / 开关 / 噬纹回血 / 雷纹每 4 击 / 噬灵 0.1s 冷却 / 续命 / 心魔镜品阶保底
 node tools/test-diff.mjs    # 劫数冒烟 12 项：血/伤/量/劫主倍率、爬坡、道行 ×2.6、最高档存档、六枚按钮命中
 node tools/test-bossgate.mjs # 劫主锁波 14 项：入锁波 / 停刷怪 / 斩首满赏 / 期满遁走三成 / 最后一劫不算通关
 node tools/test-boss.mjs    # 四劫主 24 项：波次绑定 / 蜈蚣遁地与断节 / 血魔吸血与分身 / 雷柱与雷暴环 / 弱点乘区

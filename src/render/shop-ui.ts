@@ -333,7 +333,7 @@ function drawCard(
   ctx.textBaseline = "middle";
   ctx.font = `600 12px ${FONT}`;
   ctx.fillStyle = black ? "rgba(232,150,150,0.95)" : color;
-  const head = `${black ? "黑市 · 业障货" : TIER_NAME[good.tier] ?? ""}　${KIND_NAME[good.kind] ?? ""}`;
+  const head = `${black ? "黑市 · 业障货" : TIER_NAME[good.tier] ?? ""}　${KIND_NAME[good.kind] ?? ""}${good.item ? " · 买定" : ""}`;
   ctx.fillText(head, r.x + 14, r.y + 18);
 
   // 占用灵窍标记（左对齐到压货按钮左侧，避免重叠）
@@ -439,6 +439,16 @@ function drawCard(
       ctx.fillStyle = v >= 0 ? "rgba(126,214,176,0.95)" : "rgba(214,126,116,0.95)";
       ctx.fillText(v >= 0 ? `+${v}` : String(v), bx + (r.w - 28), ny);
       ny += 20;
+    }
+
+    // 链接属性：每 per 点 of 加 value，写成一行给人看
+    const lk = good.item?.linked;
+    if (lk && ny < r.y + r.h - 60) {
+      ctx.textAlign = "left";
+      ctx.font = `500 12px ${FONT}`;
+      ctx.fillStyle = "rgba(196,220,232,0.75)";
+      const ofName = STAT_NAME[lk.of] ?? (lk.of === "level" ? "境界" : lk.of === "weapons" ? "法宝" : lk.of);
+      ctx.fillText(`每 ${lk.per} ${ofName} +${lk.value} ${STAT_NAME[lk.stat] ?? lk.stat}`, bx, ny);
     }
   }
 
@@ -829,7 +839,13 @@ function drawFooter(ctx: CanvasRenderingContext2D, w: World, time: number): void
   }
 
   ctx.textAlign = "center";
-  ctx.fillText("门票已付，去留自便", 640, 686);
+  const heldN = w.heldItems.length;
+  ctx.fillStyle = heldN > 0 ? "rgba(159,201,232,0.68)" : "rgba(232,226,214,0.5)";
+  ctx.fillText(
+    `${heldN > 0 ? `道具 ${heldN} 件　·　` : ""}门票已付，去留自便`,
+    640,
+    686,
+  );
   ctx.globalAlpha = 1;
   void TAU;
 }

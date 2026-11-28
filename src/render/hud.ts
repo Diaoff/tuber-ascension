@@ -376,13 +376,27 @@ function drawOverlay(ctx: CanvasRenderingContext2D, w: World, time: number): voi
     ["击杀", `${w.kills}`, "rgba(232,226,214,0.86)"],
     ["均伤", `${w.avgDps.toFixed(1)}`, "rgba(232,226,214,0.86)"],
     ["灵石", `${w.material} · Lv.${w.level}`, "#e8c877"],
-    ["法宝", `${w.weapons.length} 件`, "rgba(232,226,214,0.86)"],
+    [
+      "法宝",
+      small && w.heldItems.length > 0
+        ? `${w.weapons.length} 件 · 道具 ${w.heldItems.length}`
+        : `${w.weapons.length} 件`,
+      "rgba(232,226,214,0.86)",
+    ],
     [
       "业障",
       w.debts.length > 0 ? `${w.debts.length} 件` : "无",
       w.debts.length > 0 ? "#d78f6f" : "rgba(232,226,214,0.34)",
     ],
   ];
+  if (!small) {
+    const n = w.heldItems.length;
+    leftRows.push([
+      "道具",
+      n > 0 ? `${n} 件` : "无",
+      n > 0 ? "#9fc9e8" : "rgba(232,226,214,0.34)",
+    ]);
+  }
   leftRows.forEach(([k, v, color], i) => {
     ctx.font = `500 ${small ? 10 : 14}px ${FONT}`;
     ctx.fillStyle = "rgba(232,226,214,0.42)";
@@ -430,6 +444,15 @@ function drawOverlay(ctx: CanvasRenderingContext2D, w: World, time: number): voi
   const loadout = w.weapons.map((it) => `${it.def.name}·${TIER_NAME[it.tier] ?? ""}`).join("　");
   ctx.fillText(loadout || "空手", cx, py + ph + (small ? 16 : 30));
 
+  const detailY = py + ph + (small ? 32 : 56);
+  // 道具清单（仅大屏；矮屏已在「法宝」行合并数量）
+  if (!small && w.heldItems.length > 0) {
+    const names = w.heldItems.map((h) => h.def.name).join("　");
+    ctx.font = `500 13px ${FONT}`;
+    ctx.fillStyle = "rgba(159,201,232,0.58)";
+    ctx.fillText(`道具　${names}`, cx, detailY);
+  }
+
   // 悟道复盘（矮屏只取前三条，多出来的用省略号）
   if (w.insightPicks.length > 0) {
     const picks = small && w.insightPicks.length > 3
@@ -437,7 +460,8 @@ function drawOverlay(ctx: CanvasRenderingContext2D, w: World, time: number): voi
       : w.insightPicks.join("　/　");
     ctx.font = `500 ${small ? 9 : 13}px ${FONT}`;
     ctx.fillStyle = "rgba(232,226,214,0.42)";
-    ctx.fillText(`悟道　${picks}`, cx, py + ph + (small ? 32 : 56));
+    const picksY = !small && w.heldItems.length > 0 ? detailY + 24 : detailY;
+    ctx.fillText(`悟道　${picks}`, cx, picksY);
   }
 
   // 道行：本局结算给到的元进度

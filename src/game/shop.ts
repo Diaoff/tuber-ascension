@@ -1,5 +1,5 @@
 import { BALANCE, ITEMS, WEAPONS } from "../config";
-import type { CurseDeal, ShopGood, ShopState } from "../types";
+import type { CurseDeal, ItemDef, ShopGood, ShopState } from "../types";
 
 /** M1 只开放这批法宝，覆盖近战/远程/范围/召唤四类 */
 export const M1_WEAPON_IDS = [
@@ -46,11 +46,19 @@ function fromWeapon(id: string): ShopGood | null {
   };
 }
 
-function fromItem(id: string): ShopGood | null {
-  const it = ITEMS.find((x) => x.id === id);
+/** 货品品阶上限随劫数抬高：前两劫只出低阶，15 劫后才见五阶 */
+export function itemTierCap(wave: number): number {
+  if (wave <= 2) return 2;
+  if (wave <= 5) return 3;
+  if (wave <= 9) return 4;
+  return 5;
+}
+
+function fromItem(id: string, wave = 1): ShopGood | null {
+  const it = ITEMS.find((x) => x.id === id) as ItemDef | undefined;
   if (!it) return null;
-  if (it.tier > ITEM_MAX_TIER) return null;
-  if (it.category !== "pill" && it.category !== "material") return null;
+  if (it.tier > itemTierCap(wave)) return null;
+  if (it.category === "weapon") return null;
   return {
     kind: it.category,
     id: it.id,
@@ -60,13 +68,22 @@ function fromItem(id: string): ShopGood | null {
     desc: it.desc,
     effect: it.effect,
     consume: it.consume,
+    item: it.category === "pill" ? undefined : it,
   };
 }
 
-const PILLS = ITEMS.filter((i) => i.category === "pill" && i.tier <= ITEM_MAX_TIER);
-const MATERIALS = ITEMS.filter(
-  (i) => i.category === "material" && i.tier <= ITEM_MAX_TIER,
-);
+const PILLS = ITEMS.filter((i) => i.category === "pill");
+const MATERIALS = ITEMS.filter((i) => i.category === "material");
+const DAO_MARKS = ITEMS.filter((i) => i.category === "daoMark");
+const ACCESSORIES = ITEMS.filter((i) => i.category === "accessory");
+
+/** 从一批里按品阶门槛随机挑一件，全部超阶就返回 null */
+function pickAny(list: any[], wave: number): any | null {
+  const cap = itemTierCap(wave);
+  const pool = list.filter((i) => i.tier <= cap);
+  if (!pool.length) return null;
+  return pool[Math.floor(Math.random() * pool.length)];
+}
 
 /**
  * 取本劫可用法宝：
@@ -87,7 +104,12 @@ export function availableWeapons(classes: string[] | null, wave: number): string
   );
 }
 
-function pickGood(used: Set<string>, pool: string[], noWeapon = false): ShopGood | null {
+function pickGood(
+  used: Set<string>,
+  pool: string[],
+  noWeapon = false,
+  wave = 1,
+): ShopGood | null {
   for (let attempt = 0; attempt < 14; attempt++) {
     const r = Math.random();
     let good: ShopGood | null = null;
@@ -97,16 +119,28 @@ function pickGood(used: Set<string>, pool: string[], noWeapon = false): ShopGood
       const it = r < 0.7
         ? PILLS[Math.floor(Math.random() * PILLS.length)]
         : MATERIALS[Math.floor(Math.random() * MATERIALS.length)];
-      good = it ? fromItem(it.id) : null;
-    } else if (r < 0.62) {
+      good = it ? fromItem(it.id, wave) : null;
+    } else if (r < 0.55) {
       const id = pool[Math.floor(Math.random() * pool.length)];
       good = fromWeapon(id);
-    } else if (r < 0.80) {
+    } else if (r < 0.70) {
       const it = PILLS[Math.floor(Math.random() * PILLS.length)];
-      good = it ? fromItem(it.id) : null;
-    } else {
+      good = it ? fromItem(it.id, wave) : null;
+    } else if (r < 0.82) {
       const it = MATERIALS[Math.floor(Math.random() * MATERIALS.length)];
-      good = it ? fromItem(it.id) : null;
+      good = it ? fromItem(it.id, wave) : null;
+    } else if (r < 0.92 && wave >= 5) {
+      // 道纹：永久机制件，从中期才进货
+      const it = pickAny(DAO_MARKS, wave);
+      good = it ? fromItem(it.id, wave) : null;
+    } else if (wave >= 3) {
+      // 配饰：带正面也有负面，买定离手
+      const it = pickAny(ACCESSORIES, wave);
+      good = it ? fromItem(it.id, wave) : null;
+    }
+    if (!good) {
+      const it = PILLS[Math.floor(Math.random() * PILLS.length)];
+      good = it ? fromItem(it.id, wave) : null;
     }
 
     if (good && !used.has(good.id)) {
@@ -143,6 +177,8 @@ export function fillShop(
     noWeapon?: boolean;
     /** 货位保底至少一件该品类（诸葛「array_bias」：坊市常备阵法） */
     biasClass?: string;
+    /** 品阶保底：手里有心魔镜这类「坊市必出某品阶」的道具 */
+    guaranteeTier?: number;
   } = {},
 ): void {
   const keep: (ShopGood | null)[] = [];
@@ -170,7 +206,7 @@ export function fillShop(
       slots.push(g);
       locked.push(true);
     } else {
-      slots.push(pickGood(used, pool, opts.noWeapon));
+      slots.push(pickGood(used, pool, opts.noWeapon, opts.wave ?? 1));
       locked.push(false);
     }
   }
@@ -182,7 +218,7 @@ export function fillShop(
       const used2 = new Set<string>(slots.filter(Boolean).map((g) => g!.id));
       const freeIdx = slots.findIndex((g, i) => !locked[i]);
       if (freeIdx >= 0) {
-        const g = pickGood(used2, pool);
+        const g = pickGood(used2, pool, false, opts.wave ?? 1);
         const wg = g && g.kind === "weapon" ? g : pickWeaponOnly(pool);
         if (wg) slots[freeIdx] = wg;
       }
@@ -208,6 +244,32 @@ export function fillShop(
           const weak = slots.findIndex((x, i) => !locked[i] && x && x.kind === "weapon");
           const idx = weak >= 0 ? weak : at;
           if (idx >= 0) slots[idx] = g;
+        }
+      }
+    }
+  }
+
+  // 品阶保底（心魔镜）：一件该品阶以上的货都没有时，替掉一格普通货
+  const needTier = opts.guaranteeTier ?? 0;
+  if (needTier > 0 && !slots.some((g) => g && g.tier >= needTier)) {
+    const free = slots.findIndex((g, i) => !locked[i]);
+    if (free >= 0) {
+      // 浪数不够时把浪数抬到「该品阶能出场」的下限，否则池子被品阶门槛清空
+      const waveForTier = Math.max(opts.wave ?? 1, needTier === 4 ? 8 : needTier === 5 ? 14 : 1);
+      const pool = availableWeapons(opts.classes ?? null, waveForTier).filter(
+        (id) => (WEAPONS.find((x) => x.id === id)?.tier ?? 0) >= needTier,
+      );
+      if (pool.length) {
+        const g = fromWeapon(pool[Math.floor(Math.random() * pool.length)]);
+        if (g) slots[free] = g;
+      } else {
+        // 没有高品阶法宝，就用高品阶道具顶上
+        const items = ITEMS.filter(
+          (i) => i.category !== "weapon" && i.tier >= needTier && i.tier <= itemTierCap(waveForTier),
+        );
+        if (items.length) {
+          const g = fromItem(items[Math.floor(Math.random() * items.length)].id, waveForTier);
+          if (g) slots[free] = g;
         }
       }
     }
