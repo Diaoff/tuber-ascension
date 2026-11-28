@@ -151,10 +151,13 @@ const TIER_SUFFIX: Record<number, string> = {
 };
 export const MERGE_MAX_TIER = 5;
 
-/** 升到下一级需要的修为：8 × 1.28^level（8 / 10 / 13 / 17 / 22 …） */
+/**
+ * 升到下一级需要的修为：照 Brotato 的 (L+3)² 曲线，换算到 0 基等级就是 (level+4)²。
+ * 16 / 25 / 36 / 49 … 到 20 级累计约 4300 份材料。
+ */
 export function xpNeeded(level: number): number {
-  const cfg = BALANCE.level ?? { xpBase: 8, xpGrowth: 1.28 };
-  return Math.max(1, Math.round(cfg.xpBase * Math.pow(cfg.xpGrowth, level)));
+  const k = level + (BALANCE.level?.xpOffset ?? 4);
+  return k * k;
 }
 
 /** 劫主出场延迟（秒）：先清一波小妖再压上来 */
@@ -189,6 +192,11 @@ export class World {
   reapMul = 1;
   /** 本局靠采灵分到的材料总份数（结算用） */
   reapTotal = 0;
+  /** 升级累计的气血上限（每级 +1，独立于 blood % 放大，重算属性时不会被抹掉） */
+  levelHp = 0;
+  /** 本轮悟道的重投次数（每渡一劫清零，价格按 Brotato 的波数与次数公式涨） */
+  insightRerolls = 0;
+  insightRerollWave = 0;
   lastReward = 0;
   kills = 0;
   totalDamage = 0;
@@ -353,6 +361,7 @@ export class World {
     this.totalDamage = 0;
     this.xp = 0;
     this.level = 0;
+    this.levelHp = 0;
     this.xpNext = xpNeeded(0);
     this.pendingPicks = 0;
     this.bag = { xp: 0, gold: 0, count: 0 };
@@ -442,6 +451,16 @@ export class World {
       if (!a) continue;
       base[a.stat] = (base[a.stat] ?? 0) + a.value;
     }
+    // 武器类别套装：同名类别凑够 2/3/4/5/6 把，阶梯加成累加
+    const classCount = this.weaponClassCount();
+    for (const [cls, n] of Object.entries(classCount)) {
+      const set = (BALANCE.classSets as Record<string, { tiers: { count: number; stats: Record<string, number> }[] }> | undefined)?.[cls];
+      if (!set) continue;
+      for (const t of set.tiers) {
+        if (n < t.count) continue;
+        for (const [k, v] of Object.entries(t.stats)) base[k] = (base[k] ?? 0) + v;
+      }
+    }
     for (const [k, v] of Object.entries(this.charDef.locks)) {
       base[k] = v;
     }
@@ -449,6 +468,8 @@ export class World {
     // 转世天赋「淬体」：直接加气血（吃得到气血%的放大）
     base.maxHp += 10 * talentLevel(this.meta, "cuiti");
     base.maxHp = base.maxHp * (1 + base.maxHpPct / 100);
+    // 升级加的气血上限固定生效，不吃 % 放大
+    base.maxHp += this.levelHp;
     base.speed = base.speed * (1 + base.speedPct / 100);
     // 灵窍：道体基础窍数 + 加成（开窍诀、空纹）
     const baseSlots = BALANCE.player.slots ?? 6;
@@ -466,6 +487,34 @@ export class World {
       this.player.hp = Math.min(this.player.hp, base.maxHp);
       this.player.speed = base.speed;
     }
+  }
+
+  /** 已装法宝按类别计数（套装判定用） */
+  weaponClassCount(): Record<string, number> {
+    const out: Record<string, number> = {};
+    for (const w of this.weapons) {
+      const cls = (w.def as { class?: string }).class;
+      if (!cls) continue;
+      out[cls] = (out[cls] ?? 0) + 1;
+    }
+    return out;
+  }
+
+  /** 某类别当前吃到的套装档位（0 = 还没凑够 2 把）与下一档还差几把 */
+  classSetInfo(cls: string): { name: string; count: number; tier: number; max: number; next: number } {
+    const set = (BALANCE.classSets as Record<string, { name: string; tiers: { count: number }[] }> | undefined)?.[cls];
+    const count = this.weaponClassCount()[cls] ?? 0;
+    if (!set) return { name: "", count, tier: 0, max: 6, next: 0 };
+    let tier = 0;
+    for (const t of set.tiers) if (count >= t.count) tier = t.count;
+    const nextTier = set.tiers.find((t) => count < t.count);
+    return {
+      name: set.name,
+      count,
+      tier,
+      max: set.tiers[set.tiers.length - 1].count,
+      next: nextTier ? nextTier.count : 0,
+    };
   }
 
   private applyEffect(effect: Record<string, number>): void {
@@ -848,13 +897,63 @@ export class World {
       INSIGHTS.filter((i) => this.insightAllowed(i)).map((i) => [i.id, i]),
     );
     this.insightOptions = [];
-    for (let n = 0; n < 3 && pool.size > 0; n++) {
+    // 四选一（Brotato 的升级面板同样是四个选项）
+    const lucky = 1 + (this.stats.luck ?? 0) / 100;
+    const tierMul = (tier: number): number => {
+      // 等级越高，妙悟/顿悟越容易冒头
+      if (tier >= 3) return Math.max(0.6, 0.4 + 0.10 * this.level) * lucky;
+      if (tier === 2) return (1 + 0.05 * this.level) * lucky;
+      return 1;
+    };
+    // 稀有度保底：Lv5 起至少一张妙悟，Lv12 起至少一张顿悟
+    const minTier = this.insightFloorTier();
+    for (let n = 0; n < 4 && pool.size > 0; n++) {
       const weights: Record<string, number> = {};
-      for (const [id, def] of pool) weights[id] = def.weight;
-      const picked = pickWeighted(weights);
+      for (const [id, def] of pool) weights[id] = def.weight * tierMul(def.tier);
+      let candidates = pool;
+      if (n === 0 && minTier > 1) {
+        const floorPool = new Map([...pool].filter(([, def]) => def.tier >= minTier));
+        if (floorPool.size > 0) candidates = floorPool;
+      }
+      const picked = pickWeighted(
+        Object.fromEntries([...candidates].map(([id, def]) => [id, weights[id]])),
+      );
       this.insightOptions.push(pool.get(picked)!);
       pool.delete(picked);
     }
+  }
+
+  /** 本轮悟道的最低档位（稀有度保底） */
+  insightFloorTier(): number {
+    if (this.level >= 12) return 3;
+    if (this.level >= 5) return 2;
+    return 1;
+  }
+
+  /** 悟道重投价：照商店刷新同一套公式（wave 越高越贵，每次再加一档） */
+  insightRerollCost(): number {
+    if (this.insightRerollWave !== this.wave) {
+      this.insightRerollWave = this.wave;
+      this.insightRerolls = 0;
+    }
+    const step = Math.max(1, Math.floor(0.4 * this.wave));
+    const first = Math.floor(0.75 * this.wave) + step;
+    return first + this.insightRerolls * step;
+  }
+
+  /** 花灵石换一批悟道选项（不消耗攒下的次数） */
+  rerollInsights(): boolean {
+    if (this.phase !== "insight") return false;
+    const cost = this.insightRerollCost();
+    if (this.material < cost) {
+      this.setTip(`灵石不足 · 换一批要 ${cost}`);
+      return false;
+    }
+    this.material -= cost;
+    this.insightRerolls += 1;
+    this.rollInsights();
+    this.setTip("再观天机");
+    return true;
   }
 
   /** 选一条悟道，随后进坊市 */
@@ -3566,6 +3665,14 @@ export class World {
     while (this.level < maxLevel && this.xp >= this.xpNext) {
       this.xp -= this.xpNext;
       this.level += 1;
+      // 每升一级固定 +1 点气血上限（Brotato 同款，且不吃气血 % 的放大）
+      const hpGain = BALANCE.level?.hpPerLevel ?? 1;
+      if (hpGain > 0) {
+        this.levelHp += hpGain;
+        this.player.maxHp += hpGain;
+        this.player.hp = Math.min(this.player.maxHp, this.player.hp + hpGain);
+        this.stats.maxHp = this.player.maxHp;
+      }
       // 升一级欠一次悟道，等这一劫打完一起领
       this.pendingPicks += 1;
       this.xpNext = xpNeeded(this.level);

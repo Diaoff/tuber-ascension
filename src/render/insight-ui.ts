@@ -16,20 +16,30 @@ const TIER_NAME: Record<number, string> = {
   3: "顿悟",
 };
 
-const CARD_W = 286;
+const CARD_W = 224;
 const CARD_H = 300;
-const GAP = 42;
+const GAP = 24;
 
 export function insightRects(): { x: number; y: number; w: number; h: number }[] {
-  const total = CARD_W * 3 + GAP * 2;
+  const total = CARD_W * 4 + GAP * 3;
   const x0 = (1280 - total) / 2;
   const y = 226;
-  return [0, 1, 2].map((i) => ({
+  return [0, 1, 2, 3].map((i) => ({
     x: x0 + i * (CARD_W + GAP),
     y,
     w: CARD_W,
     h: CARD_H,
   }));
+}
+
+/** 悟道界面的「换一批」按钮 */
+export function insightRerollRect(): { x: number; y: number; w: number; h: number } {
+  return { x: 500, y: 546, w: 280, h: 38 };
+}
+
+export function hitInsightReroll(x: number, y: number): boolean {
+  const r = insightRerollRect();
+  return x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
 }
 
 export function hitInsight(x: number, y: number): number | null {
@@ -126,7 +136,7 @@ function drawCard(
 
   // 名字
   ctx.textAlign = "center";
-  ctx.font = `700 25px ${FONT}`;
+  ctx.font = `700 22px ${FONT}`;
   ctx.fillStyle = "#f0e9d6";
   ctx.fillText(def.name, cx, r.y + 158);
 
@@ -179,9 +189,40 @@ export function drawInsight(
     drawCard(ctx, rects[i], def, hot === i, i, time);
   });
 
+  // 换一批：花灵石重摇四张（不消耗攒下的次数）
+  const rr = insightRerollRect();
+  const cost = w.insightRerollCost();
+  const can = w.material >= cost;
+  const hv = pointer !== null && hitInsightReroll(pointer.x, pointer.y);
+  ctx.save();
+  ctx.fillStyle = can
+    ? hv
+      ? "rgba(226,192,105,0.30)"
+      : "rgba(226,192,105,0.16)"
+    : "rgba(232,226,214,0.05)";
+  roundRect(ctx, rr.x, rr.y, rr.w, rr.h, 8);
+  ctx.fill();
+  ctx.lineWidth = 1.2;
+  ctx.strokeStyle = can ? "rgba(226,192,105,0.9)" : "rgba(232,226,214,0.14)";
+  ctx.stroke();
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.font = `600 14px ${FONT}`;
+  ctx.fillStyle = can ? "rgba(240,224,180,0.95)" : "rgba(232,226,214,0.3)";
+  ctx.fillText(`换一批　${cost} 灵石（现有 ${w.material}）`, 640, rr.y + rr.h / 2 + 1);
+  ctx.restore();
+
+  // 保底提示
+  const floor = w.insightFloorTier();
+  if (floor > 1) {
+    ctx.font = `500 12px ${FONT}`;
+    ctx.fillStyle = "rgba(232,192,105,0.6)";
+    ctx.fillText(`本境保底 ${TIER_NAME[floor]}`, 640, 168);
+  }
+
   ctx.font = `400 13px ${FONT}`;
   ctx.fillStyle = "rgba(190,180,160,0.5)";
-  ctx.fillText("点击卡片，或按 1 / 2 / 3", 640, 590);
+  ctx.fillText("点击卡片，或按 1 / 2 / 3 / 4　·　按 R 换一批", 640, 608);
 }
 
 /** 与 shop-ui 共用的圆角矩形 */

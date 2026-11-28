@@ -24,7 +24,7 @@ const run = await page.evaluate(() => {
   const resetXp = () => {
     w.xp = 0;
     w.level = 0;
-    w.xpNext = 8;
+    w.xpNext = 16;
     w.pendingPicks = 0;
   };
   const put = (kind, value, xp, dx = 0, dy = 0) => {
@@ -68,7 +68,7 @@ const run = await page.evaluate(() => {
   // 3) 升级只看经验：经验够了就升，金币不被扣
   resetXp();
   w.material = 100;
-  w.gainXp(9);
+  w.gainXp(17);
   const levelUp = {
     level: w.level,
     xp: w.xp,
@@ -77,7 +77,7 @@ const run = await page.evaluate(() => {
     picks: w.pendingPicks,
   };
   // 再灌一大笔，连着升好几级，灵石仍不该动
-  w.gainXp(80);
+  w.gainXp(200);
   const levelUp2 = { level: w.level, material: w.material, picks: w.pendingPicks };
 
   // 4) 地面 50 份上限：超出的并到最近一份，价值不丢
@@ -147,13 +147,13 @@ const fail = (cond, msg) => {
   if (!cond) throw new Error(msg);
 };
 fail(run.matPick.material === 108, "材料没给金币：" + run.matPick.material);
-fail(run.matPick.level === 1 && run.matPick.picks === 1, "材料没给经验（没升到 Lv.1）：" + JSON.stringify(run.matPick));
+fail(run.matPick.xp === 8 && run.matPick.level === 0 && run.matPick.picks === 0, "材料没把修为记进经验池：" + JSON.stringify(run.matPick));
 fail(run.matPick.left === 0, "材料没被拾取");
 fail(run.goldPick.material === 110, "纯赏银没给金币：" + run.goldPick.material);
 fail(run.goldPick.xp === 0, "纯赏银不该给经验：" + run.goldPick.xp);
 fail(run.levelUp.level === 1, "经验够了没升级：" + run.levelUp.level);
 fail(run.levelUp.xp === 1, "升级后经验没扣干净：" + run.levelUp.xp);
-fail(run.levelUp.xpNext > 8, "下一档阈值没变高：" + run.levelUp.xpNext);
+fail(run.levelUp.xpNext > 16, "下一档阈值没变高：" + run.levelUp.xpNext);
 fail(run.levelUp.material === 100, "升级动了金币：" + run.levelUp.material);
 fail(run.levelUp.picks === 1, "升级没攒下悟道次数");
 fail(run.levelUp2.level > 3, "连升没生效：" + run.levelUp2.level);
@@ -167,7 +167,7 @@ fail(run.beforeBag.material === 0, "打包前就不该有收入");
 fail(run.bagAfter.material === run.beforeBag.material + 3 + 1, "劫赏之外不该进账：" + run.bagAfter.material);
 fail(run.released.loots > 0 && run.released.bag.count === 0, "袋子没释放：" + JSON.stringify(run.released));
 fail(run.afterRelease.material >= 19, "释放的材料没补金币：" + run.afterRelease.material);
-fail(run.afterRelease.level >= 1, "释放的材料没补经验（等级没动）：" + run.afterRelease.level);
+fail(run.afterRelease.xp >= 13, "释放的材料没补经验：" + run.afterRelease.xp);
 fail(run.afterRelease.loots === 0, "释放的材料没捡干净：" + run.afterRelease.loots);
 fail(run.fruit.hp === run.fruit.max - 8, "灵果回血不对：" + JSON.stringify(run.fruit));
 fail(run.reap1.reapTotal === 10, "采灵首劫没发 10 份：" + JSON.stringify(run.reap1));

@@ -86,7 +86,7 @@
       "id": "cailing",
       "name": "采灵诀",
       "tier": 1,
-      "weight": 3,
+      "weight": 2,
       "desc": "灵石吸附半径 +25%",
       "effect": {
         "harvesting": 25

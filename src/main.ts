@@ -4,7 +4,7 @@ import { setViewSize, VIEW_H, VIEW_W, World } from "./game/world";
 import { drawWorld } from "./render/draw";
 import { drawHud, setHudView } from "./render/hud";
 import { drawShop, hitTest } from "./render/shop-ui";
-import { drawInsight, hitInsight } from "./render/insight-ui";
+import { drawInsight, hitInsight, hitInsightReroll } from "./render/insight-ui";
 import {
   drawTitle,
   hitPageArrow,
@@ -165,7 +165,8 @@ window.addEventListener("keydown", (e) => {
   }
   if (world.phase === "insight") {
     const n = Number(e.key);
-    if (n >= 1 && n <= 3) world.chooseInsight(n - 1);
+    if (n >= 1 && n <= 4) world.chooseInsight(n - 1);
+    if (e.key.toLowerCase() === "r") world.rerollInsights();
   }
   if (world.phase === "title") {
     const n = Number(e.key);
@@ -208,6 +209,10 @@ canvas.addEventListener("pointerdown", (e) => {
   }
   if (world.phase === "insight") {
     const p = toLogical(e);
+    if (hitInsightReroll(p.x, p.y)) {
+      world.rerollInsights();
+      return;
+    }
     const idx = hitInsight(p.x, p.y);
     if (idx !== null) world.chooseInsight(idx);
     return;

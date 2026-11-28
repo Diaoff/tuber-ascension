@@ -1,6 +1,7 @@
 import { TAU } from "../core/util";
 import { MERGE_MAX_TIER, type World } from "../game/world";
 import type { ShopGood } from "../types";
+import BALANCE from "../data/balance.json";
 
 const FONT = '"PingFang SC","Noto Sans SC","Hiragino Sans GB",sans-serif';
 
@@ -548,8 +549,21 @@ function drawSellRow(
     ctx.font = `600 15px ${FONT}`;
     ctx.fillStyle = selected ? "#f3e8cf" : "rgba(240,235,224,0.9)";
     let name = inst.def.name;
-    while (ctx.measureText(name).width > r.w - 34 && name.length > 2) name = name.slice(0, -1);
+    while (ctx.measureText(name).width > r.w - 60 && name.length > 2) name = name.slice(0, -1);
     ctx.fillText(name, r.x + 30, r.y + 22);
+
+    // 右侧挂类别小签，凑套装时一眼能看出这把算哪一路
+    const cls = (inst.def as { class?: string }).class;
+    const setName = cls
+      ? ((BALANCE.classSets as Record<string, { name: string }> | undefined)?.[cls]?.name ?? cls)
+      : "";
+    if (setName) {
+      ctx.textAlign = "right";
+      ctx.font = `600 10px ${FONT}`;
+      ctx.fillStyle = "rgba(232,226,214,0.38)";
+      ctx.fillText(setName, r.x + r.w - 10, r.y + 22);
+      ctx.textAlign = "left";
+    }
 
     if (selected) {
       // 两个小按钮：炼化 / 洗练
@@ -796,6 +810,25 @@ function drawFooter(ctx: CanvasRenderingContext2D, w: World, time: number): void
   ctx.textAlign = "center";
   ctx.font = `400 12px ${FONT}`;
   ctx.fillStyle = "rgba(232,226,214,0.5)";
+  // 套装进度：把手上每一路的把数与下一档缺口摊开
+  const counts = w.weaponClassCount();
+  const parts: string[] = [];
+  for (const [cls, n] of Object.entries(counts)) {
+    const info = w.classSetInfo(cls);
+    if (!info.name) continue;
+    const mark = info.tier > 0 ? `（${info.tier}档）` : "";
+    const gap = info.next ? `差${info.next - n}` : "满档";
+    parts.push(`${info.name}${n}${mark}·${gap}`);
+  }
+  if (parts.length) {
+    ctx.textAlign = "left";
+    ctx.font = `500 12px ${FONT}`;
+    ctx.fillStyle = "rgba(196,220,232,0.6)";
+    const txt = `套装　${parts.slice(0, 4).join("　")}`;
+    ctx.fillText(txt, 44, 686);
+  }
+
+  ctx.textAlign = "center";
   ctx.fillText("门票已付，去留自便", 640, 686);
   ctx.globalAlpha = 1;
   void TAU;

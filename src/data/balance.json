@@ -82,8 +82,8 @@
     "earlyFinishBonusPer10s": 4
   },
   "level": {
-    "xpBase": 8,
-    "xpGrowth": 1.28,
+    "xpOffset": 4,
+    "hpPerLevel": 1,
     "maxLevel": 30
   },
   "loot": {
@@ -192,5 +192,226 @@
         "allPct": 0.2
       }
     }
-  ]
+  ],
+  "classSets": {
+    "sword": {
+      "name": "剑",
+      "tiers": [
+        {
+          "count": 2,
+          "stats": {
+            "melee": 1,
+            "crit": 1
+          }
+        },
+        {
+          "count": 3,
+          "stats": {
+            "melee": 1
+          }
+        },
+        {
+          "count": 4,
+          "stats": {
+            "attackSpeed": 5
+          }
+        },
+        {
+          "count": 5,
+          "stats": {
+            "melee": 2,
+            "damagePct": 3
+          }
+        },
+        {
+          "count": 6,
+          "stats": {
+            "melee": 2,
+            "crit": 2
+          }
+        }
+      ]
+    },
+    "blade": {
+      "name": "钝器",
+      "tiers": [
+        {
+          "count": 2,
+          "stats": {
+            "armor": 1
+          }
+        },
+        {
+          "count": 3,
+          "stats": {
+            "armor": 1,
+            "maxHp": 5
+          }
+        },
+        {
+          "count": 4,
+          "stats": {
+            "maxHp": 8
+          }
+        },
+        {
+          "count": 5,
+          "stats": {
+            "armor": 2
+          }
+        },
+        {
+          "count": 6,
+          "stats": {
+            "armor": 2,
+            "lifesteal": 2
+          }
+        }
+      ]
+    },
+    "talisman": {
+      "name": "符箓",
+      "tiers": [
+        {
+          "count": 2,
+          "stats": {
+            "damagePct": 2
+          }
+        },
+        {
+          "count": 3,
+          "stats": {
+            "crit": 2
+          }
+        },
+        {
+          "count": 4,
+          "stats": {
+            "attackSpeed": 6
+          }
+        },
+        {
+          "count": 5,
+          "stats": {
+            "damagePct": 4
+          }
+        },
+        {
+          "count": 6,
+          "stats": {
+            "crit": 3
+          }
+        }
+      ]
+    },
+    "sound": {
+      "name": "乐器",
+      "tiers": [
+        {
+          "count": 2,
+          "stats": {
+            "range": 15
+          }
+        },
+        {
+          "count": 3,
+          "stats": {
+            "attackSpeed": 4
+          }
+        },
+        {
+          "count": 4,
+          "stats": {
+            "range": 20,
+            "damagePct": 2
+          }
+        },
+        {
+          "count": 5,
+          "stats": {
+            "attackSpeed": 6
+          }
+        },
+        {
+          "count": 6,
+          "stats": {
+            "damagePct": 5
+          }
+        }
+      ]
+    },
+    "array": {
+      "name": "阵旗",
+      "tiers": [
+        {
+          "count": 2,
+          "stats": {
+            "engineering": 2
+          }
+        },
+        {
+          "count": 3,
+          "stats": {
+            "engineering": 2
+          }
+        },
+        {
+          "count": 4,
+          "stats": {
+            "maxHp": 10
+          }
+        },
+        {
+          "count": 5,
+          "stats": {
+            "engineering": 3,
+            "armor": 1
+          }
+        },
+        {
+          "count": 6,
+          "stats": {
+            "engineering": 3,
+            "damagePct": 4
+          }
+        }
+      ]
+    },
+    "ranged": {
+      "name": "弓弩",
+      "tiers": [
+        {
+          "count": 2,
+          "stats": {
+            "ranged": 1
+          }
+        },
+        {
+          "count": 3,
+          "stats": {
+            "range": 20
+          }
+        },
+        {
+          "count": 4,
+          "stats": {
+            "ranged": 2
+          }
+        },
+        {
+          "count": 5,
+          "stats": {
+            "attackSpeed": 5
+          }
+        },
+        {
+          "count": 6,
+          "stats": {
+            "ranged": 3,
+            "crit": 2
+          }
+        }
+      ]
+    }
+  }
 }
