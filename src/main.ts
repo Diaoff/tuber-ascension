@@ -71,11 +71,24 @@ function clampView(v: number, lo: number, hi: number): number {
 
 /** 画布像素比上限：低画质自动降到 1，直接把填充率砍到四分之一 */
 let dprCap = 2;
+/** 上一次有效的窗口尺寸：窗口被压成 0 时用它顶上，别把画布设成 0 宽高 */
+let prevW = 1280;
+let prevH = 720;
 
 function resize(): void {
   dpr = Math.min(dprCap, window.devicePixelRatio || 1);
   cssW = window.innerWidth;
   cssH = window.innerHeight;
+  // 窗口被压到不可见尺寸（最小化过渡、贴边分屏拽到 0）时先不动：
+  // canvas.width = 0 不会报错，只是之后每一笔都静默失效，屏幕就成一块黑。
+  // 保留上一次有效布局，等窗口回来自会再触发一次 resize。
+  if (cssW < 8 || cssH < 8) {
+    cssW = prevW;
+    cssH = prevH;
+  } else {
+    prevW = cssW;
+    prevH = cssH;
+  }
   canvas.width = Math.round(cssW * dpr);
   canvas.height = Math.round(cssH * dpr);
 
@@ -257,6 +270,44 @@ function drawErrorBar(): void {
   }
 }
 
+/**
+ * 每帧把画笔状态归位。
+ * Canvas 的 globalAlpha / globalCompositeOperation / filter / shadow / textAlign
+ * 都是上下文级的，某个绘制分支中途 return 或抛错就会把脏值留给下一帧：
+ * alpha 被留成 0 时整层画上去等于没画，屏幕上只剩底色 —— 不报错、不抛栈，就是黑屏。
+ */
+function resetPaintState(c: CanvasRenderingContext2D): void {
+  c.globalAlpha = 1;
+  c.globalCompositeOperation = "source-over";
+  c.filter = "none";
+  c.shadowBlur = 0;
+  c.shadowColor = "transparent";
+  c.lineWidth = 1;
+  c.setLineDash([]);
+  c.textAlign = "left";
+  c.textBaseline = "alphabetic";
+}
+
+/** 像素自检：世界层画完后若五处采样点全透明，说明这一帧根本没画上东西 */
+function artOpaquePoints(): number {
+  const w = artCanvas.width;
+  const h = artCanvas.height;
+  if (w < 4 || h < 4) return -1;
+  const pts: Array<[number, number]> = [
+    [1, 1],
+    [w - 2, 1],
+    [w - 2, h - 2],
+    [1, h - 2],
+    [Math.floor(w / 2), Math.floor(h / 2)],
+  ];
+  let opaque = 0;
+  for (const [x, y] of pts) {
+    const d = artCtx.getImageData(x, y, 1, 1).data;
+    if (d[3] > 0) opaque += 1;
+  }
+  return opaque;
+}
+
 const stepWorld = (dt: number): void => {
   time += dt;
   // 竖屏时停摆：世界继续跑只会让玩家回来时发现自己已经死了
@@ -268,11 +319,15 @@ const stepWorld = (dt: number): void => {
 
 const renderFrame = (): void => {
   watchFrame();
+  // 画布被设成 0 宽高时所有绘制都静默失效，先把它救回来
+  if (!canvas.width || !canvas.height) resize();
+  resetPaintState(ctx);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.fillStyle = "#0f1216";
     ctx.fillRect(0, 0, cssW, cssH);
 
     // ---- 世界层：像素画布，1 艺术像素 = ART_PX 逻辑像素
+    resetPaintState(artCtx);
     artCtx.setTransform(1, 0, 0, 1, 0, 0);
     artCtx.clearRect(0, 0, artCanvas.width, artCanvas.height);
     artCtx.setTransform(1 / ART_PX, 0, 0, 1 / ART_PX, 0, 0);
@@ -365,6 +420,75 @@ setInterval(() => {
     lastPaintAt = performance.now();
   }
 }, 1000);
+
+/**
+ * 画面自检：每 2 秒在像素层取五个点看有没有画上东西。
+ * 前两层兜底（异常红条、rAF 看门狗）都要「有坏事发生」才触发；
+ * 这一层看的是结果本身——画完了但一片空白，那就重建画布、重起循环。
+ */
+let blackStreak = 0;
+setInterval(() => {
+  if (document.hidden || portrait) return;
+  if (world.phase !== "wave" && world.phase !== "dead" && world.phase !== "win") {
+    blackStreak = 0;
+    return;
+  }
+  const opaque = artOpaquePoints();
+  if (opaque <= 0) {
+    blackStreak += 1;
+    if (blackStreak >= 2) {
+      console.warn("[watchdog] 世界层连续 2 次空白，重建画布");
+      blackStreak = 0;
+      resize();
+      loop.revive();
+      lastPaintAt = performance.now();
+    }
+  } else {
+    blackStreak = 0;
+  }
+}, 2000);
+
+/** 手动急救：控制台敲 __nudge() 即可立刻重排画布 + 重起循环 */
+(window as unknown as { __nudge?: () => void }).__nudge = () => {
+  resize();
+  loop.revive();
+  lastPaintAt = performance.now();
+  console.warn("[nudge] 已重排画布");
+};
+
+/** 一键诊断：黑屏时把它输出发我，比猜快 */
+(window as unknown as { __diag?: () => unknown }).__diag = () => ({
+  canvas: { w: canvas.width, h: canvas.height, cw: canvas.clientWidth, ch: canvas.clientHeight },
+  css: { w: cssW, h: cssH, dpr, dprCap, innerW: window.innerWidth, innerH: window.innerHeight },
+  view: { w: VIEW_W, h: VIEW_H, scale, offX, offY, portrait, hudK },
+  art: {
+    w: artCanvas.width,
+    h: artCanvas.height,
+    opaquePoints: artOpaquePoints(),
+    alpha: artCtx.globalAlpha,
+    composite: artCtx.globalCompositeOperation,
+  },
+  main: {
+    alpha: ctx.globalAlpha,
+    composite: ctx.globalCompositeOperation,
+    smoothing: ctx.imageSmoothingEnabled,
+  },
+  quality: { lowQ, ema: +emaFrame.toFixed(1) },
+  world: {
+    phase: world.phase,
+    wave: world.wave,
+    enemies: world.enemies.length,
+    player: world.phase ? { x: Math.round(world.player.x), y: Math.round(world.player.y) } : null,
+    cam: { x: Math.round(world.cam.x), y: Math.round(world.cam.y) },
+  },
+  running: loop.isRunning(),
+  msSincePaint: Math.round(performance.now() - lastPaintAt),
+  err: lastErr || null,
+});
+
+// dev 热更新时先把旧循环停掉，免得两个 rAF 各自用自己闭包里的尺寸抢着画
+const hot = (import.meta as { hot?: { dispose: (cb: () => void) => void } }).hot;
+if (hot) hot.dispose(() => loop.stop());
 
 // 从后台 / bfcache 回来时立即补一次：靠 1s 的定时器也能兜住，但白屏那一两秒很扎眼
 document.addEventListener("visibilitychange", () => {
