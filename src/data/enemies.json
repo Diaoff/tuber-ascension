@@ -204,7 +204,7 @@
       "tags": [
         "xie"
       ],
-      "hpMul": 18,
+      "hpMul": 34,
       "speedMul": 0.55,
       "damage": 28,
       "radius": 40,
@@ -257,7 +257,7 @@
       "armor": {
         "pctBelow": 0.5,
         "ageAbove": 3,
-        "dmgTakenMul": 0.5,
+        "dmgTakenMul": 0.65,
         "brokenBy": "fire"
       },
       "rage": {
@@ -275,7 +275,7 @@
         "yao",
         "poison"
       ],
-      "hpMul": 22,
+      "hpMul": 36,
       "speedMul": 0.8,
       "damage": 32,
       "radius": 52,
@@ -341,7 +341,7 @@
         "xie",
         "blood"
       ],
-      "hpMul": 24,
+      "hpMul": 38,
       "speedMul": 0.7,
       "damage": 35,
       "radius": 46,
@@ -419,7 +419,7 @@
         "thunder",
         "tribulation"
       ],
-      "hpMul": 28,
+      "hpMul": 40,
       "speedMul": 0.65,
       "damage": 38,
       "radius": 50,

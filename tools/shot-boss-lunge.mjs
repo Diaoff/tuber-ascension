@@ -25,8 +25,7 @@ await page.evaluate(() => {
   w.timeLeft = 999;
   w.spawnBoss("bone_daoist");
   const b = w.enemies.find((e) => e.boss);
-  w.player.hp = 999;
-  w.player.maxHp = 999;
+  w.player.hp = w.player.maxHp;
   w.player.x = b.x;
   w.player.y = b.y + 260;
   w.cam.x = Math.max(0, Math.min(2400 - 1280, w.player.x - 640));
