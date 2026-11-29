@@ -126,6 +126,12 @@
       "ratio": 0.7
     },
     "blackMarketDiscount": 0.4,
+    "redeem": {
+      "note": "还愿价 = (base + perRedeemed × 已还条数) × (1 + waveScale × (波次-1))。业障是黑市「用未来换现在」的账，赎价必须跟着收入一起抬——固定 90 灵石在 w16（单波净收 ~550）等于白送，业障就失去了它唯一的张力。",
+      "base": 90,
+      "perRedeemed": 60,
+      "waveScale": 0.12
+    },
     "priceByTier": {
       "note": "仅作校验口径，供 tools/validate_data.py 卡价格档位；运行时售价一律取条目自己的 price 字段，本表不参与计算。",
       "1": [8, 15],

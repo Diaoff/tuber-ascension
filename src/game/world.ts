@@ -1476,10 +1476,18 @@ export class World {
     return true;
   }
 
-  /** 还愿价：90 + 60 × 已还条数，越还越贵 */
+  /**
+   * 还愿价：(base + perRedeemed × 已还条数) × (1 + waveScale × (波次-1))。
+   * 原来固定 90 起，w16 单波净收约 550 灵石——赎一条还不到五分之一的收入，
+   * 黑市就退化成「打七折买货、顺手交点手续费」，业障不再是账。价格跟收入一起抬，
+   * 才让「现在拿还是以后还」重新变成一个要算的选择。参数在 balance.economy.redeem。
+   */
   redeemCost(): number {
     if (!this.debts.length) return 0;
-    return 90 + 60 * this.redeemed;
+    const r = BALANCE.economy?.redeem ?? {};
+    const base = (r.base ?? 90) + (r.perRedeemed ?? 60) * this.redeemed;
+    const scale = 1 + (r.waveScale ?? 0.12) * Math.max(0, this.wave - 1);
+    return Math.round(base * scale);
   }
 
   /** 还愿：按后进先出赎掉一条业障，属性对冲回去 */
