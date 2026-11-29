@@ -1,11 +1,13 @@
 import { BALANCE, ITEMS, WEAPONS } from "../config";
 import type { CurseDeal, ItemDef, ShopGood, ShopState } from "../types";
 
-/** M1 只开放这批法宝，覆盖近战/远程/范围/召唤四类 */
+/** M1 只开放这批法宝，覆盖近战/远程/范围/召唤四类。
+ *  灵弓（T1 / range 350）换成了竹叶剑：前两劫只给一把长射程（火符），
+ *  否则开局六件池里两把 300+ 射程，玩家几乎必然在第一劫就拿到「远远点射」的解法。 */
 export const M1_WEAPON_IDS = [
   "peach_sword",
   "fire_talisman",
-  "spirit_bow",
+  "bamboo_sword",
   "bronze_bell",
   "stone_lock",
   "soul_banner",
@@ -123,6 +125,19 @@ function pickGood(
     } else if (r < 0.55) {
       const id = pool[Math.floor(Math.random() * pool.length)];
       good = fromWeapon(id);
+      // 长射程法宝（range ≥ 250）对上是白送的：三劫之后玩家普遍 300+ 射程，
+      // 而劫主只在 112px 悬停，等于站着不动就能把它点死。这里给它们一条上架门槛：
+      // 抽到长射程远程时 45% 概率换成同池的短手货，让「拿到远程」不是一个必然发生的事。
+      const def = WEAPONS.find((w) => w.id === id);
+      if (def && def.tags.includes("ranged") && def.range >= 250 && Math.random() < 0.45) {
+        const shortPool = pool.filter((pid) => {
+          const d = WEAPONS.find((w) => w.id === pid);
+          return d && !(d.tags.includes("ranged") && d.range >= 250);
+        });
+        if (shortPool.length) {
+          good = fromWeapon(shortPool[Math.floor(Math.random() * shortPool.length)]);
+        }
+      }
     } else if (r < 0.70) {
       const it = PILLS[Math.floor(Math.random() * PILLS.length)];
       good = it ? fromItem(it.id, wave) : null;
