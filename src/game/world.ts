@@ -115,6 +115,12 @@ const LURE_R = 110;
 const LOOT_LIFE = 14;
 const LURE_MIN = 380;
 const LURE_MAX = 1200;
+/** 悟道同属性连选：每选过一次，该属性所有档位权重 -20%（乘 1/(1+0.2n)） */
+const INSIGHT_ATTR_DECAY = 0.2;
+/** 悟道同属性断供线：一条属性点满这么多条后不再出现在选项里 */
+const INSIGHT_ATTR_CAP = 6;
+/** 悟道单条词条的重读上限：同一篇功法最多选这么多遍 */
+const INSIGHT_REPEAT_CAP = 2;
 
 export type BuyResult = "ok" | "poor" | "slots" | "empty";
 
@@ -234,6 +240,10 @@ export class World {
   bossSlain: string[] = [];
   /** 本局选过的悟道（按顺序），结算界面复盘 */
   insightPicks: string[] = [];
+  /** 悟道按「属性键」累计选过几次：同一条属性越点越难再出现，防止单一属性堆满 */
+  insightAttrs: Record<string, number> = {};
+  /** 悟道单条词条已选次数：同一篇功法最多读两遍，杜绝「一路只抽同一张」 */
+  insightRepeats: Record<string, number> = {};
 
   player!: Player;
   stats!: Record<string, number>;
@@ -410,6 +420,8 @@ export class World {
     this.bus.clear();
     this.bossSlain = [];
     this.insightPicks = [];
+    this.insightAttrs = {};
+    this.insightRepeats = {};
     this.bonuses = {};
     this.debts = [];
     this.redeemed = 0;
@@ -1033,6 +1045,16 @@ export class World {
     return true;
   }
 
+  /**
+   * 悟道词条的「属性键」。
+   * 一条词条不论几档、几个键，都归到它的主属性上（多键取第一个），
+   * 这样同批四张不撞属性、连点同一属性要付衰减代价，独特词条也不会绕过这道墙。
+   */
+  private insightAttrKey(def: InsightDef): string {
+    const keys = Object.keys(def.effect ?? {});
+    return keys[0] ?? `id:${def.id}`;
+  }
+
   private rollInsights(): void {
     const pool = new Map<string, InsightDef>(
       INSIGHTS.filter((i) => this.insightAllowed(i)).map((i) => [i.id, i]),
@@ -1048,19 +1070,40 @@ export class World {
     };
     // 稀有度保底：Lv5 起至少一张妙悟，Lv12 起至少一张顿悟
     const minTier = this.insightFloorTier();
-    for (let n = 0; n < 4 && pool.size > 0; n++) {
-      const weights: Record<string, number> = {};
-      for (const [id, def] of pool) weights[id] = def.weight * tierMul(def.tier);
-      let candidates = pool;
-      if (n === 0 && minTier > 1) {
-        const floorPool = new Map([...pool].filter(([, def]) => def.tier >= minTier));
-        if (floorPool.size > 0) candidates = floorPool;
+    const takenAttrs = new Set<string>();
+    const attrs = this.insightAttrs ?? (this.insightAttrs = {});
+    const repeats = this.insightRepeats ?? (this.insightRepeats = {});
+
+    /** 按筛选条件算权重：同属性点得越多，权重越低（一次 -20%，点满即断供） */
+    const buildWeights = (filter: (def: InsightDef) => boolean): Record<string, number> => {
+      const w: Record<string, number> = {};
+      for (const [id, def] of pool) {
+        if (!filter(def)) continue;
+        const picked = attrs[this.insightAttrKey(def)] ?? 0;
+        w[id] = (def.weight * tierMul(def.tier)) / (1 + INSIGHT_ATTR_DECAY * picked);
       }
-      const picked = pickWeighted(
-        Object.fromEntries([...candidates].map(([id, def]) => [id, weights[id]])),
-      );
-      this.insightOptions.push(pool.get(picked)!);
-      pool.delete(picked);
+      return w;
+    };
+
+    for (let n = 0; n < 4 && pool.size > 0; n++) {
+      const tierOk = (def: InsightDef): boolean => (n === 0 && minTier > 1 ? def.tier >= minTier : true);
+      // 同一批四张不许撞属性；某属性点满 INSIGHT_ATTR_CAP 次后直接断供
+      const freshOk = (def: InsightDef): boolean => {
+        const attr = this.insightAttrKey(def);
+        if (takenAttrs.has(attr)) return false;
+        if ((repeats[def.id] ?? 0) >= INSIGHT_REPEAT_CAP) return false;
+        return (attrs[attr] ?? 0) < INSIGHT_ATTR_CAP;
+      };
+      let weights = buildWeights((d) => tierOk(d) && freshOk(d));
+      if (Object.keys(weights).length === 0) weights = buildWeights(tierOk);
+      if (Object.keys(weights).length === 0) weights = buildWeights(freshOk);
+      if (Object.keys(weights).length === 0) weights = buildWeights(() => true);
+      if (Object.keys(weights).length === 0) break;
+      const pickedId = pickWeighted(weights);
+      const def = pool.get(pickedId)!;
+      takenAttrs.add(this.insightAttrKey(def));
+      this.insightOptions.push(def);
+      pool.delete(pickedId);
     }
     // 图鉴：抽到就算「遇见」，四张一起录
     for (const o of this.insightOptions) this.noteCodex("insights", o.id);
@@ -1106,6 +1149,9 @@ export class World {
     if (!def) return false;
 
     this.applyEffect(def.effect);
+    const attr = this.insightAttrKey(def);
+    this.insightAttrs[attr] = (this.insightAttrs[attr] ?? 0) + 1;
+    this.insightRepeats[def.id] = (this.insightRepeats[def.id] ?? 0) + 1;
     this.insightPicks.push(def.name);
     this.insightOptions = [];
     this.setTip(`悟道 · ${def.name}`);

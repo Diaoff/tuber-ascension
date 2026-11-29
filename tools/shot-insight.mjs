@@ -25,7 +25,7 @@ const info = await page.evaluate(() => {
   w.xp = 30;
   w.xpNext = 256;
   w.pendingPicks = 1;
-  w.insightPicks = ["淬体诀", "开窍诀", "疾风诀"];
+  w.insightPicks = ["淬体诀", "玄元诀", "疾手诀", "罡气诀"];
   w.insightRerollWave = 6;
   w.insightRerolls = 0;
   w.phase = "insight";
@@ -44,7 +44,7 @@ const info = await page.evaluate(() => {
 console.log(JSON.stringify(info));
 
 await page.waitForTimeout(500);
-const out = "docs/m17-insight.png";
+const out = "docs/m26-insight.png";
 await page.screenshot({ path: out, clip: { x: 0, y: 0, width: 1280, height: 720 } });
 await browser.close();
 console.log("saved " + out);

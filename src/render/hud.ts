@@ -453,10 +453,11 @@ function drawOverlay(ctx: CanvasRenderingContext2D, w: World, time: number): voi
     ctx.fillText(`道具　${names}`, cx, detailY);
   }
 
-  // 悟道复盘（矮屏只取前三条，多出来的用省略号）
+  // 悟道复盘（一局能选四十余条，矮屏三条、宽屏八条，其余折成合计）
   if (w.insightPicks.length > 0) {
-    const picks = small && w.insightPicks.length > 3
-      ? `${w.insightPicks.slice(0, 3).join("　/　")}　…`
+    const max = small ? 3 : 8;
+    const picks = w.insightPicks.length > max
+      ? `${w.insightPicks.slice(0, max).join("　/　")}　…（共 ${w.insightPicks.length} 条）`
       : w.insightPicks.join("　/　");
     ctx.font = `500 ${small ? 9 : 13}px ${FONT}`;
     ctx.fillStyle = "rgba(232,226,214,0.42)";

@@ -1,156 +1,390 @@
 {
-  "version": "0.1",
-  "note": "悟道词条：每渡一劫免费三选一。tier 越高越稀，weight 是抽取权重。effect 键必须与 balance.player 或全部 stats 对齐。",
+  "version": "0.2",
+  "note": "悟道词条：每渡一劫免费四选一。改为一套「属性 × 三重」的矩阵（同名不同重），tier 决定权重（T1 3 / T2 2 / T3 1）与保底门槛；单属性词条按属性键同批去重、按已选次数衰减，防止一条属性点满。多键的独特词条不占属性名额。",
   "insights": [
     {
-      "id": "cuti",
+      "id": "maxHp",
       "name": "淬体诀",
       "tier": 1,
       "weight": 3,
-      "desc": "气血上限 +12",
-      "effect": {
-        "maxHp": 12
-      }
+      "desc": "气血上限 +10",
+      "effect": {"maxHp": 10}
     },
     {
-      "id": "fengrui",
+      "id": "maxHp2",
+      "name": "洗髓诀",
+      "tier": 2,
+      "weight": 2,
+      "desc": "气血上限 +20",
+      "effect": {"maxHp": 20}
+    },
+    {
+      "id": "maxHp3",
+      "name": "换骨诀",
+      "tier": 3,
+      "weight": 1,
+      "desc": "气血上限 +34",
+      "effect": {"maxHp": 34}
+    },
+    {
+      "id": "damagePct",
+      "name": "玄元诀",
+      "tier": 1,
+      "weight": 3,
+      "desc": "术威 +7%",
+      "effect": {"damagePct": 7}
+    },
+    {
+      "id": "damagePct2",
+      "name": "玄阳诀",
+      "tier": 2,
+      "weight": 2,
+      "desc": "术威 +13%",
+      "effect": {"damagePct": 13}
+    },
+    {
+      "id": "damagePct3",
+      "name": "焚天诀",
+      "tier": 3,
+      "weight": 1,
+      "desc": "术威 +21%",
+      "effect": {"damagePct": 21}
+    },
+    {
+      "id": "melee",
       "name": "锋锐诀",
       "tier": 1,
       "weight": 3,
-      "desc": "近战伤害 +12%",
-      "effect": {
-        "melee": 12
-      }
+      "desc": "近战伤害 +10",
+      "effect": {"melee": 10}
     },
     {
-      "id": "lingshe",
+      "id": "melee2",
+      "name": "破军诀",
+      "tier": 2,
+      "weight": 2,
+      "desc": "近战伤害 +18",
+      "effect": {"melee": 18}
+    },
+    {
+      "id": "melee3",
+      "name": "斩岳诀",
+      "tier": 3,
+      "weight": 1,
+      "desc": "近战伤害 +30",
+      "effect": {"melee": 30}
+    },
+    {
+      "id": "ranged",
       "name": "灵射诀",
       "tier": 1,
       "weight": 3,
-      "desc": "远程伤害 +12%",
-      "effect": {
-        "ranged": 12
-      }
+      "desc": "远程伤害 +10",
+      "effect": {"ranged": 10}
     },
     {
-      "id": "wuxing",
+      "id": "ranged2",
+      "name": "穿云诀",
+      "tier": 2,
+      "weight": 2,
+      "desc": "远程伤害 +18",
+      "effect": {"ranged": 18}
+    },
+    {
+      "id": "ranged3",
+      "name": "贯日诀",
+      "tier": 3,
+      "weight": 1,
+      "desc": "远程伤害 +30",
+      "effect": {"ranged": 30}
+    },
+    {
+      "id": "elemental",
       "name": "五行诀",
       "tier": 1,
       "weight": 3,
-      "desc": "元素伤害 +12%",
-      "effect": {
-        "elemental": 12
-      }
+      "desc": "元素伤害 +10",
+      "effect": {"elemental": 10}
     },
     {
-      "id": "jishou",
+      "id": "elemental2",
+      "name": "八卦诀",
+      "tier": 2,
+      "weight": 2,
+      "desc": "元素伤害 +18",
+      "effect": {"elemental": 18}
+    },
+    {
+      "id": "elemental3",
+      "name": "周天诀",
+      "tier": 3,
+      "weight": 1,
+      "desc": "元素伤害 +30",
+      "effect": {"elemental": 30}
+    },
+    {
+      "id": "attackSpeed",
       "name": "疾手诀",
       "tier": 1,
       "weight": 3,
-      "desc": "出手速度 +12%",
-      "effect": {
-        "attackSpeed": 12
-      }
+      "desc": "出手速度 +7",
+      "effect": {"attackSpeed": 7}
     },
     {
-      "id": "gangqi",
+      "id": "attackSpeed2",
+      "name": "电光诀",
+      "tier": 2,
+      "weight": 2,
+      "desc": "出手速度 +13",
+      "effect": {"attackSpeed": 13}
+    },
+    {
+      "id": "attackSpeed3",
+      "name": "无影诀",
+      "tier": 3,
+      "weight": 1,
+      "desc": "出手速度 +20",
+      "effect": {"attackSpeed": 20}
+    },
+    {
+      "id": "crit",
+      "name": "破妄诀",
+      "tier": 1,
+      "weight": 3,
+      "desc": "暴击率 +8",
+      "effect": {"crit": 8}
+    },
+    {
+      "id": "crit2",
+      "name": "洞玄诀",
+      "tier": 2,
+      "weight": 2,
+      "desc": "暴击率 +13",
+      "effect": {"crit": 13}
+    },
+    {
+      "id": "crit3",
+      "name": "天眼诀",
+      "tier": 3,
+      "weight": 1,
+      "desc": "暴击率 +21",
+      "effect": {"crit": 21}
+    },
+    {
+      "id": "armor",
       "name": "罡气诀",
       "tier": 1,
       "weight": 3,
-      "desc": "罡气 +5（减伤随罡气增长，上限 80%）",
-      "effect": {
-        "armor": 5
-      }
+      "desc": "罡气 +4",
+      "effect": {"armor": 4}
     },
     {
-      "id": "dungen",
+      "id": "armor2",
+      "name": "玄甲诀",
+      "tier": 2,
+      "weight": 2,
+      "desc": "罡气 +8",
+      "effect": {"armor": 8}
+    },
+    {
+      "id": "armor3",
+      "name": "金刚诀",
+      "tier": 3,
+      "weight": 1,
+      "desc": "罡气 +13",
+      "effect": {"armor": 13}
+    },
+    {
+      "id": "dodge",
       "name": "遁光诀",
       "tier": 1,
       "weight": 3,
-      "desc": "闪避 +5%（上限 60%）",
-      "effect": {
-        "dodge": 5
-      }
+      "desc": "闪避 +5",
+      "effect": {"dodge": 5}
     },
     {
-      "id": "yufeng",
+      "id": "dodge2",
+      "name": "无相诀",
+      "tier": 2,
+      "weight": 2,
+      "desc": "闪避 +9",
+      "effect": {"dodge": 9}
+    },
+    {
+      "id": "dodge3",
+      "name": "化虚诀",
+      "tier": 3,
+      "weight": 1,
+      "desc": "闪避 +14",
+      "effect": {"dodge": 14}
+    },
+    {
+      "id": "speedPct",
       "name": "御风诀",
       "tier": 1,
       "weight": 3,
-      "desc": "移速 +9%",
-      "effect": {
-        "speedPct": 9
-      }
+      "desc": "移速 +8%",
+      "effect": {"speedPct": 8}
     },
     {
-      "id": "cailing",
-      "name": "采灵诀",
-      "tier": 1,
-      "weight": 3,
-      "desc": "灵石吸附半径 +15%",
-      "effect": {
-        "harvesting": 15
-      }
+      "id": "speedPct2",
+      "name": "踏云诀",
+      "tier": 2,
+      "weight": 2,
+      "desc": "移速 +14%",
+      "effect": {"speedPct": 14}
     },
     {
-      "id": "huichun",
+      "id": "speedPct3",
+      "name": "缩地诀",
+      "tier": 3,
+      "weight": 1,
+      "desc": "移速 +22%",
+      "effect": {"speedPct": 22}
+    },
+    {
+      "id": "regen",
       "name": "回春诀",
       "tier": 1,
       "weight": 3,
       "desc": "每秒回血 +3",
-      "effect": {
-        "regen": 3
-      }
+      "effect": {"regen": 3}
     },
     {
-      "id": "powang",
-      "name": "破妄诀",
+      "id": "regen2",
+      "name": "生生诀",
       "tier": 2,
       "weight": 2,
-      "desc": "暴击率 +7%",
-      "effect": {
-        "crit": 7
-      }
+      "desc": "每秒回血 +5",
+      "effect": {"regen": 5}
     },
     {
-      "id": "shiling",
+      "id": "regen3",
+      "name": "长春诀",
+      "tier": 3,
+      "weight": 1,
+      "desc": "每秒回血 +8",
+      "effect": {"regen": 8}
+    },
+    {
+      "id": "lifesteal",
       "name": "噬灵诀",
-      "tier": 2,
-      "weight": 2,
-      "desc": "噬灵 +2%（伤害的 2% 转为气血，上限 15%）",
-      "effect": {
-        "lifesteal": 2
-      }
+      "tier": 1,
+      "weight": 3,
+      "desc": "噬灵 +1",
+      "effect": {"lifesteal": 1}
     },
     {
-      "id": "qichang",
-      "name": "器长诀",
+      "id": "lifesteal2",
+      "name": "吞元诀",
       "tier": 2,
       "weight": 2,
-      "desc": "法宝射程 +12%",
-      "effect": {
-        "rangePct": 12
-      }
+      "desc": "噬灵 +2",
+      "effect": {"lifesteal": 2}
     },
     {
-      "id": "zhendao",
-      "name": "阵道诀",
-      "tier": 2,
-      "weight": 2,
-      "desc": "阵道 +15%（召唤物强度）",
-      "effect": {
-        "engineering": 15
-      }
+      "id": "lifesteal3",
+      "name": "蚀天诀",
+      "tier": 3,
+      "weight": 1,
+      "desc": "噬灵 +3",
+      "effect": {"lifesteal": 3}
     },
     {
-      "id": "qiyun",
+      "id": "luck",
       "name": "气运诀",
+      "tier": 1,
+      "weight": 3,
+      "desc": "气运 +12",
+      "effect": {"luck": 12}
+    },
+    {
+      "id": "luck2",
+      "name": "鸿运诀",
       "tier": 2,
       "weight": 2,
-      "desc": "气运 +12（灵果掉落率与品阶）",
-      "effect": {
-        "luck": 12
-      }
+      "desc": "气运 +22",
+      "effect": {"luck": 22}
+    },
+    {
+      "id": "luck3",
+      "name": "天眷诀",
+      "tier": 3,
+      "weight": 1,
+      "desc": "气运 +36",
+      "effect": {"luck": 36}
+    },
+    {
+      "id": "harvesting",
+      "name": "采灵诀",
+      "tier": 1,
+      "weight": 3,
+      "desc": "采灵 +10",
+      "effect": {"harvesting": 10}
+    },
+    {
+      "id": "harvesting2",
+      "name": "聚宝诀",
+      "tier": 2,
+      "weight": 2,
+      "desc": "采灵 +18",
+      "effect": {"harvesting": 18}
+    },
+    {
+      "id": "harvesting3",
+      "name": "纳须诀",
+      "tier": 3,
+      "weight": 1,
+      "desc": "采灵 +30",
+      "effect": {"harvesting": 30}
+    },
+    {
+      "id": "rangePct",
+      "name": "器长诀",
+      "tier": 1,
+      "weight": 3,
+      "desc": "法宝射程 +10",
+      "effect": {"rangePct": 10}
+    },
+    {
+      "id": "rangePct2",
+      "name": "千机诀",
+      "tier": 2,
+      "weight": 2,
+      "desc": "法宝射程 +18",
+      "effect": {"rangePct": 18}
+    },
+    {
+      "id": "rangePct3",
+      "name": "万里诀",
+      "tier": 3,
+      "weight": 1,
+      "desc": "法宝射程 +30",
+      "effect": {"rangePct": 30}
+    },
+    {
+      "id": "engineering",
+      "name": "阵道诀",
+      "tier": 1,
+      "weight": 3,
+      "desc": "阵道 +12",
+      "effect": {"engineering": 12}
+    },
+    {
+      "id": "engineering2",
+      "name": "奇门诀",
+      "tier": 2,
+      "weight": 2,
+      "desc": "阵道 +22",
+      "effect": {"engineering": 22}
+    },
+    {
+      "id": "engineering3",
+      "name": "天罗诀",
+      "tier": 3,
+      "weight": 1,
+      "desc": "阵道 +36",
+      "effect": {"engineering": 36}
     },
     {
       "id": "kaiqiao",
@@ -158,9 +392,39 @@
       "tier": 3,
       "weight": 1,
       "desc": "灵窍 +1（可多持一件法宝）",
-      "effect": {
-        "slots": 1
-      }
+      "effect": {"slots": 1}
+    },
+    {
+      "id": "yongdong",
+      "name": "永动诀",
+      "tier": 3,
+      "weight": 1,
+      "desc": "出手速度 +26%，移速 -6%",
+      "effect": {"attackSpeed": 26, "speedPct": -6}
+    },
+    {
+      "id": "xueran",
+      "name": "血燃诀",
+      "tier": 3,
+      "weight": 1,
+      "desc": "术威 +30%，气血上限 -10%",
+      "effect": {"damagePct": 30, "maxHpPct": -10}
+    },
+    {
+      "id": "kuxiu",
+      "name": "苦修诀",
+      "tier": 2,
+      "weight": 2,
+      "desc": "术威 +16%，每秒回血 -2",
+      "effect": {"damagePct": 16, "regen": -2}
+    },
+    {
+      "id": "jixing",
+      "name": "疾行诀",
+      "tier": 2,
+      "weight": 2,
+      "desc": "移速 +18%，罡气 -3",
+      "effect": {"speedPct": 18, "armor": -3}
     },
     {
       "id": "daoji",
@@ -168,20 +432,7 @@
       "tier": 3,
       "weight": 1,
       "desc": "气血上限 +20%（按比例）",
-      "effect": {
-        "maxHpPct": 20
-      }
-    },
-    {
-      "id": "yongdong",
-      "name": "永动诀",
-      "tier": 3,
-      "weight": 1,
-      "desc": "出手速度 +20%，移速 -4%",
-      "effect": {
-        "attackSpeed": 20,
-        "speedPct": -4
-      }
+      "effect": {"maxHpPct": 20}
     }
   ]
 }
