@@ -1676,10 +1676,12 @@ function drawPlayer(
   }
 
   // 本体：一张 20×20 像素薯，和妖物同一档像素块（1 源像素 = 2×ART_PX）
+  // 注意：这里绝不能按朝向改 x —— 画布上挪 80px 等于整个人跳开，头顶标志物与身形件会跟身体分家。
+  // 斜俯视视角下造型本身不分左右正背，朝向交给眼睛和手里的法宝去表达；光照也保持恒定左上，不做水平翻转。
   const body = champBody(cid);
   ctx.save();
   if (hurt) ctx.filter = "brightness(1.6) saturate(1.4)";
-  ctx.drawImage(body, p.faceX < 0 ? 40 : -40, -40, 80, 80);
+  ctx.drawImage(body, -40, -40, 80, 80);
   ctx.restore();
 
   // 头顶标志物：灵芽/背剑/葫芦/符纸……十位道体各一件
