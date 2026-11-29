@@ -47,9 +47,9 @@
       "name": "疾手诀",
       "tier": 1,
       "weight": 3,
-      "desc": "出手速度 +10%",
+      "desc": "出手速度 +12%",
       "effect": {
-        "attackSpeed": 10
+        "attackSpeed": 12
       }
     },
     {
@@ -57,9 +57,9 @@
       "name": "罡气诀",
       "tier": 1,
       "weight": 3,
-      "desc": "罡气 +3（减伤随罡气增长，上限 80%）",
+      "desc": "罡气 +5（减伤随罡气增长，上限 80%）",
       "effect": {
-        "armor": 3
+        "armor": 5
       }
     },
     {
@@ -67,9 +67,9 @@
       "name": "遁光诀",
       "tier": 1,
       "weight": 3,
-      "desc": "闪避 +4%（上限 60%）",
+      "desc": "闪避 +5%（上限 60%）",
       "effect": {
-        "dodge": 4
+        "dodge": 5
       }
     },
     {
@@ -77,19 +77,19 @@
       "name": "御风诀",
       "tier": 1,
       "weight": 3,
-      "desc": "移速 +5%",
+      "desc": "移速 +9%",
       "effect": {
-        "speedPct": 5
+        "speedPct": 9
       }
     },
     {
       "id": "cailing",
       "name": "采灵诀",
       "tier": 1,
-      "weight": 2,
-      "desc": "灵石吸附半径 +25%",
+      "weight": 3,
+      "desc": "灵石吸附半径 +15%",
       "effect": {
-        "harvesting": 25
+        "harvesting": 15
       }
     },
     {
@@ -97,9 +97,9 @@
       "name": "回春诀",
       "tier": 1,
       "weight": 3,
-      "desc": "每秒回血 +1",
+      "desc": "每秒回血 +3",
       "effect": {
-        "regen": 1
+        "regen": 3
       }
     },
     {
@@ -107,9 +107,9 @@
       "name": "破妄诀",
       "tier": 2,
       "weight": 2,
-      "desc": "暴击率 +5%",
+      "desc": "暴击率 +7%",
       "effect": {
-        "crit": 5
+        "crit": 7
       }
     },
     {
@@ -127,9 +127,9 @@
       "name": "器长诀",
       "tier": 2,
       "weight": 2,
-      "desc": "法宝射程 +8%",
+      "desc": "法宝射程 +12%",
       "effect": {
-        "rangePct": 8
+        "rangePct": 12
       }
     },
     {
@@ -137,9 +137,9 @@
       "name": "阵道诀",
       "tier": 2,
       "weight": 2,
-      "desc": "阵道 +12%（召唤物强度）",
+      "desc": "阵道 +15%（召唤物强度）",
       "effect": {
-        "engineering": 12
+        "engineering": 15
       }
     },
     {
@@ -147,9 +147,9 @@
       "name": "气运诀",
       "tier": 2,
       "weight": 2,
-      "desc": "气运 +8（灵果掉落率与品阶）",
+      "desc": "气运 +12（灵果掉落率与品阶）",
       "effect": {
-        "luck": 8
+        "luck": 12
       }
     },
     {
@@ -167,9 +167,9 @@
       "name": "道基诀",
       "tier": 3,
       "weight": 1,
-      "desc": "气血上限 +15%（按比例）",
+      "desc": "气血上限 +20%（按比例）",
       "effect": {
-        "maxHpPct": 15
+        "maxHpPct": 20
       }
     },
     {

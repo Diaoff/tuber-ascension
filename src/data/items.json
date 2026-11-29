@@ -18,7 +18,7 @@
     {"id": "fengyu", "name": "凤羽", "category": "material", "tier": 2, "price": 24, "consume": false, "effect": {"dodge": 4}, "curse": 0, "desc": "一片凤羽别在衣襟，身法轻了四分。"},
     {"id": "leijimu", "name": "雷击木", "category": "material", "tier": 2, "price": 30, "consume": false, "effect": {"attackSpeed": 5, "thunderOnHit": 1}, "curse": 0, "desc": "被雷劈过的老木，出手快，偶尔带电。"},
     {"id": "taisui", "name": "太岁", "category": "material", "tier": 2, "price": 32, "consume": false, "effect": {"maxHp": 20, "regen": 1}, "curse": 0, "desc": "一团肉乎乎的太岁，供在行囊里，气血自生。", "linked": {"stat": "regen", "of": "maxHp", "per": 40, "value": 1}, "note": "每 40 气血上限 +1 回血"},
-    {"id": "zizhi", "name": "紫芝", "category": "material", "tier": 3, "price": 48, "consume": false, "effect": {"lifesteal": 1}, "curse": 0, "desc": "千年紫芝，噬灵一脉的根基。"},
+    {"id": "zizhi", "name": "紫芝", "category": "material", "tier": 3, "price": 48, "consume": false, "effect": {"lifesteal": 2}, "curse": 0, "desc": "千年紫芝，噬灵一脉的根基。"},
     {"id": "xueshen", "name": "血参", "category": "material", "tier": 2, "price": 30, "consume": false, "effect": {"damagePct": 6, "regen": -1}, "curse": 0, "desc": "血气极盛，术威大涨，却也堵了回春。"},
     {"id": "lingxijiao", "name": "灵犀角", "category": "material", "tier": 2, "price": 26, "consume": false, "effect": {"rangePct": 10}, "curse": 0, "desc": "犀角通灵，器长延伸一成。"},
     {"id": "xirang", "name": "息壤", "category": "material", "tier": 3, "price": 50, "consume": false, "effect": {"harvesting": 12}, "curse": 0, "desc": "一小捧九天息壤，种什么长什么。"},
@@ -33,7 +33,7 @@
     {"id": "huxin_mirror", "name": "护心镜", "category": "accessory", "tier": 2, "price": 26, "consume": false, "effect": {"armor": 5, "speedPct": -5}, "curse": 0, "desc": "贴胸一面小镜，护得住要害，走路却沉了。", "linked": {"stat": "armor", "of": "slots", "per": 2, "value": 1}, "note": "每 2 灵窍 +1 护甲"},
     {"id": "storage_bag", "name": "储物袋", "category": "accessory", "tier": 3, "price": 60, "consume": false, "effect": {"shopSlots": 1, "materialPct": -10}, "curse": 0, "desc": "能多摆一件货，但袋子压身，灵石收得少些。"},
     {"id": "blood_orb", "name": "血魔珠", "category": "accessory", "tier": 3, "price": 70, "consume": false, "effect": {"damagePct": 25}, "curse": 1, "locks": {"regen": 0}, "desc": "术威暴涨两成半，从此断了回春。", "linked": {"stat": "lifesteal", "of": "maxHp", "per": 50, "value": 1}, "note": "每 50 气血上限 +1 噬灵"},
-    {"id": "demon_mirror_item", "name": "心魔镜", "category": "accessory", "tier": 4, "price": 90, "consume": false, "effect": {"luck": 40, "shopGuaranteeTier": 4}, "curse": 4, "desc": "镜中有一张和你一样的脸。坊市必出一件仙品，业障添四。", "special": {"type": "shopGuaranteeTier", "tier": 4}, "note": "坊市必有一件四阶以上的货"},
+    {"id": "demon_mirror_item", "name": "心魔镜", "category": "accessory", "tier": 4, "price": 90, "consume": false, "effect": {"luck": 40, "shopGuaranteeTier": 4}, "curse": 2, "desc": "镜中有一张和你一样的脸。坊市必出一件仙品，业障添二。", "special": {"type": "shopGuaranteeTier", "tier": 4}, "note": "坊市必有一件四阶以上的货"},
     {"id": "coin_string", "name": "铜钱串", "category": "accessory", "tier": 2, "price": 30, "consume": false, "effect": {"materialDropPct": 20, "harvesting": -50}, "curse": 0, "desc": "一串旧钱，杀人越货格外来钱，正经采灵反倒荒废。", "special": {"type": "bonusDropChance", "chance": 20}, "note": "击杀 20% 多掉一份材料"},
     {"id": "whisk", "name": "拂尘", "category": "accessory", "tier": 2, "price": 28, "consume": false, "effect": {"attackSpeed": 15, "crit": -10}, "curse": 0, "desc": "拂尘轻扫，出手极快，可惜不求要害。"}
   ]
