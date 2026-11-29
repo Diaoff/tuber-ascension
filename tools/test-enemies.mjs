@@ -43,6 +43,35 @@ const ranged = await run(() => {
 });
 check("蝎妖在射程边吐毒针", ranged.shots >= 1 && ranged.tone === "poison", JSON.stringify(ranged));
 
+// ---- 远程不再「一路后退」：近战够得着的距离内它必须站住
+const nearStand = await run(() => {
+  const w = window.__world;
+  w.enemies = [];
+  const e = w.spawnAt("scorpion", w.player.x + 170, w.player.y);
+  const s = w.enemies[w.enemies.length - 1];
+  s.actCd = 1e9; // 只看走位，别让它出手
+  const x0 = s.x;
+  for (let i = 0; i < 60; i++) w.updateEnemy(s, 0.05);
+  return { moved: Math.round(Math.abs(s.x - x0)), dist: Math.round(Math.abs(s.x - w.player.x)) };
+});
+check("远程在近战射程内站住不后退（170 → 位移 < 12）", nearStand.moved < 12, JSON.stringify(nearStand));
+
+// ---- 贴脸才退，且退两步就停（不会把玩家拖到地图另一头）
+const nearFlee = await run(() => {
+  const w = window.__world;
+  w.enemies = [];
+  const e = w.spawnAt("scorpion", w.player.x + 80, w.player.y);
+  const s = w.enemies[w.enemies.length - 1];
+  s.actCd = 1e9;
+  let far = 0;
+  for (let i = 0; i < 60; i++) {
+    w.updateEnemy(s, 0.05);
+    far = Math.max(far, Math.abs(s.x - w.player.x));
+  }
+  return { far: Math.round(far) };
+});
+check("贴脸才退且止步于 150 内（不无限绕圈）", nearFlee.far <= 150 && nearFlee.far > 100, JSON.stringify(nearFlee));
+
 // ---- 俯冲：先蓄力后位移
 const dash = await run(() => {
   const w = window.__world;

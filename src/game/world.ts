@@ -3702,12 +3702,17 @@ export class World {
     }
   }
 
-  /** 远程：卡在射程边缘来回走位，冷却好就吐一发弹，不贴身 */
+  /**
+   * 远程：站住射程内就开火，只有被贴身（<120）才慢慢退两步。
+   * 旧版在「射程 −70」（190–230）就开始后退，近战玩家站在自己 140 的攻击距离外
+   * 永远进不了身，只能一路追着它跑——退让阈值必须压到近战够得着的范围里。
+   */
   private updateRanged(e: EnemyEntity, dt: number, l: number, nx: number, ny: number): void {
     const range = e.def.attackRange ?? 240;
+    const fleeAt = 120;
     let mv = 0;
     if (l > range + 20) mv = 1;
-    else if (l < range - 70) mv = -0.8;
+    else if (l < fleeAt) mv = -0.6;
 
     e.x += nx * e.speed * mv * dt;
     e.y += ny * e.speed * mv * dt;
