@@ -11,6 +11,7 @@ import {
   drawArt,
   weaponArtFor,
 } from "./pixels";
+import type { PixelArt } from "./pixels";
 
 const FONT = '"PingFang SC","Noto Sans SC","Hiragino Sans GB",sans-serif';
 
@@ -1016,9 +1017,35 @@ function enemyPalette(e: EnemyEntity): { body: string; dark: string } {
 }
 
 /** 敌身贴图缓存：同一种妖形状是固定的，每帧重复走几十条路径纯属浪费填充率 */
-const enemySprites = new Map<string, { img: HTMLCanvasElement; half: number }>();
+const enemySprites = new Map<string, EnemyWalk>();
 
-function enemySprite(e: EnemyEntity): { img: HTMLCanvasElement; half: number } | null {
+interface EnemyWalk {
+  /** 站立帧 */
+  a: HTMLCanvasElement;
+  /** 迈步帧：素材下半身整行左移 1 格 */
+  b: HTMLCanvasElement;
+  half: number;
+}
+
+/**
+ * 迈步帧：只把素材最下面 28% 的行（腿那一段）整行挪 1 格。
+ * 不改素材、不剪断描边——整行平移保住了行内的像素连接，1 格在 32 格 × 2 的画布上只有 2px，
+ * 两帧轮换播出来，腿就是动的。范围刻意收到 72% 以下：上半身（头、角、尾巴根）一动，
+ * 整只妖看着就像在抖纸片。
+ * id 必须改写：bakeArt 按 art.id 缓存，id 相同会直接拿到原图。
+ */
+function walkVariant(art: PixelArt): PixelArt {
+  const rows = art.rows.slice();
+  const from = Math.floor(rows.length * 0.72);
+  for (let i = from; i < rows.length; i++) {
+    const r = rows[i];
+    if (!r || !r.trim()) continue;
+    rows[i] = " " + r.slice(0, r.length - 1);
+  }
+  return { ...art, id: `${art.id}|walk`, rows };
+}
+
+function enemySprite(e: EnemyEntity): EnemyWalk | null {
   const art = ENEMY_ART[e.def.id];
   if (!art) return null;
   // 整数缩放：1 源像素 = 整数个艺术像素，绝不出现 1.25 这种半格
@@ -1029,8 +1056,11 @@ function enemySprite(e: EnemyEntity): { img: HTMLCanvasElement; half: number } |
   const key = `${e.def.id}|${zoom}`;
   const hit = enemySprites.get(key);
   if (hit) return hit;
-  const img = bakeArt(art, { scale: zoom });
-  const rec = { img, half };
+  const rec: EnemyWalk = {
+    a: bakeArt(art, { scale: zoom }),
+    b: bakeArt(walkVariant(art), { scale: zoom }),
+    half,
+  };
   enemySprites.set(key, rec);
   return rec;
 }
@@ -1056,7 +1086,15 @@ function drawEnemy(
   // 常见路径：整只妖只做位移 + 缩放，不再逐条画路径和渐变
   const k = Math.min(1, e.spawnT / 0.3);
   const spawn = 0.55 + 0.45 * easeOut(k);
-  const squash = 1 + Math.sin(e.wobble) * 0.06;
+  // 走步相位：time×8 为步频，叠每只妖自己的 wobble 偏移，群怪才不会像一块布同频摆动
+  const ph = time * 8 + e.wobble * 1.6;
+  // 定身 / 蓄力 / 引信期间停住，不播迈步帧——那几秒它是「蹲着」的，动起来反而泄了预警
+  const moving = !(e.stunT && e.stunT > 0) && e.windup <= 0;
+  const frame = moving && !lowFx && Math.sin(ph) < 0 ? spr.b : spr.a;
+  // 只用整像素位移，不旋转：像素风里 rotate 0.05rad 也会让 64px 的贴图糊边
+  const hop = moving ? Math.round(Math.abs(Math.sin(ph)) * e.r * 0.10) : 0;
+  const sway = moving ? Math.round(Math.sin(ph * 0.5) * e.r * 0.05) : 0;
+  const squash = 1 - (moving ? Math.sin(ph * 2) : 0) * 0.03;
   // 地面阴影单独画：贴图里画不进（低画质时也直接省掉）
   if (!lowFx) {
     ctx.save();
@@ -1068,9 +1106,9 @@ function drawEnemy(
     ctx.restore();
   }
   ctx.save();
-  ctx.translate(e.x, e.y);
+  ctx.translate(e.x + sway, e.y - hop);
   ctx.scale(spawn, spawn * squash);
-  ctx.drawImage(spr.img, -spr.half, -spr.half, spr.half * 2, spr.half * 2);
+  ctx.drawImage(frame, -spr.half, -spr.half, spr.half * 2, spr.half * 2);
   ctx.restore();
 
   // 受击闪白：贴图颜色写死了，用一层叠加椭圆代替
