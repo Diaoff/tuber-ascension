@@ -62,7 +62,8 @@
   },
   "enemy": {
     "hpBase": 26,
-    "hpGrowthPerWave": 0.11,
+    "hpGrowthPerWave": 0.14,
+    "dmgGrowthPerWave": 0.05,
     "countBase": 8,
     "countGrowthPerWave": 0.11,
     "contactDamageBase": 8,

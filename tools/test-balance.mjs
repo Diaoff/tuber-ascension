@@ -115,7 +115,7 @@ const run = await page.evaluate(async () => {
   w.applyHit(lsE2, 100, false);
   const gainM = p1.hp - 10;
 
-  // H. 单次噬灵回复封顶：500 伤害 × 10% 本应回 50，maxHp 100 时只给 5
+  // H. 单次噬灵回复封顶：500 伤害 × 10% 本应回 50，maxHp 100 时只给 2（2% 上限）
   const p2 = w.player;
   w.startRun("tulingzi");
   w.update = () => {};
@@ -183,7 +183,7 @@ ok("软上限 100% 全价", Math.abs(run.d100 - 200) < 1e-6, `${run.d100}`);
 ok("250% 只到 275（超出半价）", Math.abs(run.d250 - 275) < 1e-6, `${run.d250}`);
 ok("噬灵封顶 10%", Math.abs(run.gainT - 10) < 0.5, `${run.gainT}`);
 ok("孟婆噬灵翻倍 20%", Math.abs(run.gainM - 20) < 0.5, `${run.gainM}`);
-ok("单次噬灵封顶 5% 上限", Math.abs(run.gainCap - 5) < 0.5, `${run.gainCap}`);
+ok("单次噬灵封顶 2% 上限", Math.abs(run.gainCap - 2) < 0.5, `${run.gainCap}`);
 ok("剑阵清场回血 < 35% 上限", run.gainArray > 0 && run.gainArray < 105, `回 ${run.gainArray.toFixed(0)} / 300`);
 
 await browser.close();

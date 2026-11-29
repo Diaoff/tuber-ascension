@@ -38,7 +38,9 @@ function decide(w) {
   let dx = 0;
   let dy = 0;
 
-  if (mode === "kite") {
+  if (mode === "stand") {
+    return { x: 0, y: 0 };
+  } else if (mode === "kite") {
     // 保距 160 并沿场地中心绕行
     const rx = p.x - nearest.x;
     const ry = p.y - nearest.y;

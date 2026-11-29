@@ -620,7 +620,7 @@ export class World {
         "kill",
         () => {
           if (this.killHealCd > 0) return;
-          this.killHealCd = 0.35;
+          this.killHealCd = 0.5;
           this.player.hp = Math.min(this.player.maxHp, this.player.hp + (this.player.maxHp * pct) / 100);
         },
         tag,
@@ -1614,6 +1614,7 @@ export class World {
     const def = enemyById(id);
     this.noteCodex("enemies", id);
     const grow = Math.pow(1 + BALANCE.enemy.hpGrowthPerWave, this.wave - 1);
+    const dmgGrow = Math.pow(1 + (BALANCE.enemy.dmgGrowthPerWave ?? 0), this.wave - 1);
     const hp = BALANCE.enemy.hpBase * def.hpMul * grow * hpScale * this.diffHpMul();
 
     this.enemies.push({
@@ -1624,7 +1625,7 @@ export class World {
       hp,
       maxHp: hp,
       speed: this.player.speed * def.speedMul * ENEMY_SPEED_SCALE,
-      damage: Math.max(1, Math.round(def.damage * (hpScale < 1 ? 0.7 : 1) * this.diffDmgMul())),
+      damage: Math.max(1, Math.round(def.damage * (hpScale < 1 ? 0.7 : 1) * this.diffDmgMul() * dmgGrow)),
       tags: def.tags,
       flash: 0,
       kx: 0,
@@ -2907,15 +2908,15 @@ export class World {
     e.flash = 0.15;
     this.totalDamage += dmg;
 
-    // 噬灵：每次命中判一次，0.1 秒内不重复（Brotato 的 lifesteal 冷却），按表封顶
+    // 噬灵：每次命中判一次，0.25 秒内不重复（Brotato 的 lifesteal 冷却），按表封顶
     const lsMult = this.charMult("lifesteal");
     const lsCap = BALANCE.caps.lifesteal;
     const ls = Math.min(lsCap * lsMult, ((this.stats.lifesteal ?? 0) / 100) * lsMult);
     if (ls > 0 && this.lsCd <= 0) {
-      // 单次噬灵最多回 5% 上限：一刀 800 伤害也只回这么多，否则剑阵/星斗一次糊脸直接满血
-      const heal = Math.min(dmg * ls, this.player.maxHp * 0.05);
+      // 单次噬灵最多回 2% 上限 + 0.25 秒冷却：近战一刀打全体，若按目标各回一次会直接满血站桩
+      const heal = Math.min(dmg * ls, this.player.maxHp * 0.02);
       this.player.hp = Math.min(this.player.maxHp, this.player.hp + heal);
-      this.lsCd = 0.1;
+      this.lsCd = 0.25;
     }
 
     const dx = e.x - this.player.x;
