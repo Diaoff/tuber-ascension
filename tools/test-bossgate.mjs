@@ -122,6 +122,9 @@ const w5b = await boot(5);
 await page.evaluate(() => {
   const w = window.__world;
   w.spawnBoss("bone_daoist");
+  // 早期伤害系数收紧后，站桩挨劫主 61 秒会先死；本用例只验「期满遁走」，给足血量
+  w.player.maxHp = 100000;
+  w.player.hp = 100000;
 });
 const e1 = await tick(0.1); // 进锁波，gateLeft = 60
 const e2 = await tick(1, 61); // 走满 61 秒

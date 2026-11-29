@@ -58,7 +58,7 @@ const runAt = (d, wave = 13) =>
 const d0 = await runAt(0);
 const d5 = await runAt(5);
 
-check("第 13 劫吃满坡", Math.abs(d5.ramp - 1) < 1e-9, `d5 ramp ${d5.ramp}`);
+check("第 10 劫起吃满坡（13 劫仍满）", Math.abs(d5.ramp - 1) < 1e-9, `d5 ramp ${d5.ramp}`);
 check(
   "敌人气血 ×2.4（0 凡劫 → 5 无间劫）",
   Math.abs(d5.hp / d0.hp - 2.4) < 1e-6,
@@ -67,8 +67,8 @@ check(
 const d5w1 = await runAt(5, 1);
 const d0w1 = await runAt(0, 1);
 check(
-  "第 1 劫恒基线（爬坡不压开局）",
-  Math.abs(d5w1.ramp) < 1e-9 && Math.abs(d5w1.hp / d0w1.hp - 1) < 1e-6 && Math.abs(d5w1.budget - d0w1.budget) < 1e-9,
+  "第 1 劫吃该档 30% 档位差（开局有难度感，但不是全量）",
+  Math.abs(d5w1.ramp - 0.3) < 1e-9 && Math.abs(d5w1.hp / d0w1.hp - 1.42) < 1e-6,
   `ramp ${d5w1.ramp} / 5 档 ${d5w1.hp.toFixed(1)} 血 ${d5w1.budget} 只 vs 0 档 ${d0w1.hp.toFixed(1)} 血 ${d0w1.budget} 只`,
 );
 check(

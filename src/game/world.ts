@@ -359,12 +359,12 @@ export class World {
   }
 
   /**
-   * 难度引入曲线：前 8 劫线性爬满。
-   * 开局面板（一件凡品法宝、100 血）经不起 1.68 倍血池，所以第 1 劫恒为基线，
-   * 第 13 劫起才是该档的全量压力。
+   * 难度引入曲线：第 1 劫就吃该档 30% 的压力，第 10 劫起吃满。
+   * 旧版 (wave-1)/12 让第 1 劫恒为基线——六档在开局完全同数据（实测站桩半血过劫、
+   * 玩家感知「难度没用」），现在开局就有档位差，又不会一上来就 2.4 倍血池劝退。
    */
   private diffRamp(): number {
-    return clamp((this.wave - 1) / 12, 0, 1);
+    return clamp(0.3 + (0.7 * (this.wave - 1)) / 9, 0, 1);
   }
 
   private diffHpMul(): number {
@@ -4039,9 +4039,11 @@ export class World {
 
     const armor = this.stats.armor ?? 0;
     const reduction = Math.min(0.8, armor / (armor + 15));
-    // 早期伤害系数：Brotato 的波次伤害是「缓起」的，前几波撞一下只是掉层皮，
-    // 否则贴脸一次就掉 7% 血，教学波都能把人撞死。0.3 + 0.06*w 在 w≈11.7 才吃满，即第 12 波起全额。
-    const early = Math.min(1, 0.3 + this.wave * 0.06);
+    // 早期伤害系数：前几波撞一下掉层皮，但「掉层皮」得真的疼——
+    // 旧版 0.3 + 0.06*w 让第 1 劫只吃 36%，站桩就能过劫（实测 51/104 半血白嫖）。
+    // 收成 0.42 + 0.058*w：第 1 劫约 48%、第 11 劫起全额——教学波撞人真的疼，
+    // 但凡劫中期的压力曲线与旧版基本重合（多种子回归过）。
+    const early = Math.min(1, 0.42 + this.wave * 0.058);
     const dmg = Math.max(1, amount * early * (1 - reduction));
 
     // 太极纹护体：盾先接，剩下的才入气血
