@@ -1,7 +1,7 @@
 import { Input } from "./core/input";
 import { createLoop } from "./core/loop";
 import { setSeed } from "./core/util";
-import { setViewSize, VIEW_H, VIEW_W, World } from "./game/world";
+import { setViewSize, VIEW_H, VIEW_W, WORLD_H, WORLD_W, World } from "./game/world";
 import { ART_PX, drawWorld, drawWorldText, setLowFx } from "./render/draw";
 import { drawHud, setHudView } from "./render/hud";
 import { drawShop, hitTest } from "./render/shop-ui";
@@ -203,14 +203,71 @@ function drawStick(): void {
   ctx.fill();
 }
 
-createLoop(
-  (dt) => {
-    time += dt;
-    // 竖屏时停摆：世界继续跑只会让玩家回来时发现自己已经死了
-    if (!portrait && !codexView().open) world.update(dt, input.dir());
-  },
-  () => {
-    watchFrame();
+let lastPaintAt = performance.now();
+let lastErr = "";
+let lastErrSite = "";
+
+/**
+ * 数值守卫：渲染层大量调用 createRadialGradient / ellipse / fillRect，
+ * 传进 NaN 会直接抛 TypeError，而抛在 render 里的代价就是整条 rAF 链断掉、画面定住。
+ * 与其等崩，不如在逻辑侧把坐标拽回场中央。
+ */
+function guardNumbers(): void {
+  const p = world.player;
+  if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) {
+    p.x = WORLD_W / 2;
+    p.y = WORLD_H / 2;
+    console.error("[guard] 玩家坐标非有限值，已归中复位", p.x, p.y);
+  }
+  for (const e of world.enemies) {
+    if (!Number.isFinite(e.x) || !Number.isFinite(e.y) || !Number.isFinite(e.r)) {
+      e.x = WORLD_W / 2;
+      e.y = WORLD_H / 2;
+      e.r = e.r > 0 && Number.isFinite(e.r) ? e.r : 18;
+    }
+  }
+  // 相机是「黑屏」最隐蔽的一条路径：cam 一旦 NaN，fillRect / drawImage 全被浏览器忽略，
+  // 世界层画不出来、又不抛错，屏幕上只剩一层底色 —— 看起来就是地图整片黑掉。
+  const cam = world.cam;
+  if (!Number.isFinite(cam.x) || !Number.isFinite(cam.y)) {
+    cam.x = Math.max(0, Math.min(WORLD_W - VIEW_W, p.x - VIEW_W / 2));
+    cam.y = Math.max(0, Math.min(WORLD_H - VIEW_H, p.y - VIEW_H / 2));
+    console.error("[guard] 相机坐标非有限值，已按玩家位置重算", cam.x, cam.y);
+  }
+}
+
+/** 渲染异常不静默：顶部红条把错误原文贴出来，用户截图即能报障 */
+function drawErrorBar(): void {
+  if (!lastErr) return;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const h = 30;
+  ctx.fillStyle = "rgba(150,28,28,0.94)";
+  ctx.fillRect(0, 0, cssW, h);
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = "#ffe6dc";
+  ctx.font = '600 13px ui-monospace, "Cascadia Mono", monospace';
+  const room = Math.max(8, Math.floor(cssW / 7.4));
+  ctx.fillText(("渲染异常，已跳过本帧：" + lastErr).slice(0, room), 12, h / 2);
+  if (lastErrSite) {
+    ctx.fillStyle = "rgba(255,230,220,0.55)";
+    ctx.font = '11px ui-monospace, "Cascadia Mono", monospace';
+    const room2 = Math.floor(cssW / 6.2) - room - 8;
+    if (room2 > 40) ctx.fillText(lastErrSite.slice(0, room2), 12 + room * 7.4 + 16, h / 2);
+  }
+}
+
+const stepWorld = (dt: number): void => {
+  time += dt;
+  // 竖屏时停摆：世界继续跑只会让玩家回来时发现自己已经死了
+  if (!portrait && !codexView().open) {
+    world.update(dt, input.dir());
+    guardNumbers();
+  }
+};
+
+const renderFrame = (): void => {
+  watchFrame();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.fillStyle = "#0f1216";
     ctx.fillRect(0, 0, cssW, cssH);
@@ -263,8 +320,61 @@ createLoop(
       ctx.setTransform(dpr * scale, 0, 0, dpr * scale, dpr * offX, dpr * offY);
       drawCodex(ctx, world, time, pointer);
     }
+
+    lastPaintAt = performance.now();
+};
+
+const loop = createLoop(
+  stepWorld,
+  () => {
+    try {
+      renderFrame();
+      lastErr = "";
+      lastErrSite = "";
+    } catch (err) {
+      lastErr = err instanceof Error ? err.message : String(err);
+      const frames = err instanceof Error && err.stack ? err.stack.split("\n") : [];
+      // 第一行是 "Error: msg"，第二行才是「哪个函数」，去掉前导 "at " 和 vite 的时间戳尾巴
+      lastErrSite = (frames[1] || "").trim().replace(/^at\s+/, "").replace(/[?#]t=\d+/, "").slice(0, 120);
+      console.error("[render]", err);
+    }
+    drawErrorBar();
+  },
+  {
+    onError: (err) => console.error("[loop]", err),
   },
 );
+
+/**
+ * 看门狗：渲染停摆 1.5s 就自己重启一次。
+ * 覆盖的是「rAF 链已经断了但没人知道」和「切后台回来浏览器把帧挂起」两种情况，
+ * 循环还在跑时 revive() 是空操作，不会误伤慢帧。
+ */
+setInterval(() => {
+  if (document.hidden) return;
+  if (performance.now() - lastPaintAt > 1500) {
+    console.warn("[watchdog] 渲染停摆 >1.5s，重排画布并重启循环");
+    resize();
+    loop.revive();
+    lastPaintAt = performance.now();
+  }
+}, 1000);
+
+// 从后台 / bfcache 回来时立即补一次：靠 1s 的定时器也能兜住，但白屏那一两秒很扎眼
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) return;
+  resize();
+  loop.revive();
+  lastPaintAt = performance.now();
+});
+window.addEventListener("pageshow", (e) => {
+  if ((e as PageTransitionEvent).persisted) {
+    resize();
+    loop.revive();
+    lastPaintAt = performance.now();
+  }
+});
+(window as unknown as { __loop?: unknown }).__loop = loop;
 
 // 调试入口：测试脚本用它核对逻辑视口
 declare global {

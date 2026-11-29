@@ -43,6 +43,39 @@ export function setLowFx(v: boolean): void {
   lowFx = v;
 }
 
+/**
+ * 渐变的入参守卫。
+ * Canvas 对 fillRect/arc/ellipse 的非有限参数是「静默忽略」，唯独
+ * createRadialGradient / createLinearGradient 会抛 TypeError("non-finite")。
+ * 以前只要有一只妖的坐标被算成 NaN，整层世界就画不出来、循环跟着停 —— 屏幕一片黑。
+ * 这两个包装把 NaN 兜成 0，最坏情况是那一处装饰不画，不会拖垮整帧。
+ */
+function fin(v: number, fallback = 0): number {
+  return Number.isFinite(v) ? v : fallback;
+}
+function radialGrad(
+  ctx: CanvasRenderingContext2D,
+  x0: number,
+  y0: number,
+  r0: number,
+  x1: number,
+  y1: number,
+  r1: number,
+): CanvasGradient {
+  const rr0 = Math.max(0, fin(r0));
+  const rr1 = Math.max(0.01, fin(r1));
+  return radialGrad(ctx, fin(x0), fin(y0), Math.min(rr0, rr1), fin(x1), fin(y1), rr1);
+}
+function linearGrad(
+  ctx: CanvasRenderingContext2D,
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+): CanvasGradient {
+  return linearGrad(ctx, fin(x0), fin(y0), fin(x1), fin(y1));
+}
+
 export function drawWorld(
   ctx: CanvasRenderingContext2D,
   w: World,
@@ -261,7 +294,7 @@ function drawBursts(ctx: CanvasRenderingContext2D, w: World): void {
     ctx.arc(b.x, b.y, b.r * (1.05 - k * 0.25), 0, TAU);
     ctx.stroke();
 
-    const g = ctx.createRadialGradient(b.x, b.y, 0, b.x, b.y, b.r);
+    const g = radialGrad(ctx, b.x, b.y, 0, b.x, b.y, b.r);
     g.addColorStop(0, b.color);
     g.addColorStop(1, "rgba(0,0,0,0)");
     ctx.fillStyle = g;
@@ -287,7 +320,7 @@ function drawProjectiles(ctx: CanvasRenderingContext2D, w: World): void {
     }
 
     if (p.kind === "shell") {
-      const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, 18);
+      const g = radialGrad(ctx, p.x, p.y, 0, p.x, p.y, 18);
       g.addColorStop(0, "rgba(255,220,160,0.9)");
       g.addColorStop(1, "rgba(255,110,40,0)");
       ctx.fillStyle = g;
@@ -304,7 +337,7 @@ function drawProjectiles(ctx: CanvasRenderingContext2D, w: World): void {
 
     // 星斗：发光的小星点 + 十字光芒，和箭矢区分开
     if (p.star) {
-      const g2 = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, 12);
+      const g2 = radialGrad(ctx, p.x, p.y, 0, p.x, p.y, 12);
       g2.addColorStop(0, "rgba(255,240,190,0.9)");
       g2.addColorStop(1, "rgba(255,224,138,0)");
       ctx.fillStyle = g2;
@@ -349,7 +382,7 @@ function drawTurrets(ctx: CanvasRenderingContext2D, w: World, time: number): voi
     ctx.translate(t.x, t.y);
     ctx.globalAlpha = 0.55 + 0.45 * fade;
 
-    const g = ctx.createRadialGradient(0, 0, 2, 0, 0, t.r + 24);
+    const g = radialGrad(ctx, 0, 0, 2, 0, 0, t.r + 24);
     g.addColorStop(0, "rgba(255,224,150,0.45)");
     g.addColorStop(1, "rgba(232,195,125,0)");
     ctx.fillStyle = g;
@@ -416,7 +449,7 @@ function drawMinions(ctx: CanvasRenderingContext2D, w: World, time: number): voi
     // 鬼仆：半透明幽紫，体型明显小于主人；按站位槽微调色相
     const slot = m.slot ?? 0;
     const hue = 258 + slot * 14;
-    const g = ctx.createRadialGradient(0, 0, 2, 0, 0, 13);
+    const g = radialGrad(ctx, 0, 0, 2, 0, 0, 13);
     g.addColorStop(0, `hsla(${hue}, 62%, 78%, 0.9)`);
     g.addColorStop(1, `hsla(${hue}, 58%, 58%, 0.15)`);
     ctx.fillStyle = g;
@@ -480,7 +513,7 @@ function drawLoots(ctx: CanvasRenderingContext2D, w: World, time: number): void 
     }
 
     if (l.kind === "fruit") {
-      const g2 = ctx.createRadialGradient(l.x, l.y, 0, l.x, l.y, 18);
+      const g2 = radialGrad(ctx, l.x, l.y, 0, l.x, l.y, 18);
       g2.addColorStop(0, "rgba(232,120,110,0.6)");
       g2.addColorStop(1, "rgba(232,120,110,0)");
       ctx.fillStyle = g2;
@@ -509,7 +542,7 @@ function drawLoots(ctx: CanvasRenderingContext2D, w: World, time: number): void 
 
     if (l.kind === "crate") {
       // 精英宝箱：金色光晕 + 箱体，一眼看出是高收益奖励
-      const g2 = ctx.createRadialGradient(l.x, l.y, 0, l.x, l.y, 22);
+      const g2 = radialGrad(ctx, l.x, l.y, 0, l.x, l.y, 22);
       g2.addColorStop(0, "rgba(232,200,120,0.7)");
       g2.addColorStop(1, "rgba(232,200,120,0)");
       ctx.fillStyle = g2;
@@ -543,7 +576,7 @@ function drawLoots(ctx: CanvasRenderingContext2D, w: World, time: number): void 
       ctx.stroke();
     }
 
-    const glow = ctx.createRadialGradient(l.x, l.y, 0, l.x, l.y, rr * 2);
+    const glow = radialGrad(ctx, l.x, l.y, 0, l.x, l.y, rr * 2);
     glow.addColorStop(0, `rgba(${tone},0.55)`);
     glow.addColorStop(1, `rgba(${tone},0)`);
     ctx.fillStyle = glow;
@@ -607,7 +640,7 @@ function drawTelegraphs(ctx: CanvasRenderingContext2D, w: World, time: number): 
         t.kind === "thunder" ? "232,208,112" : t.kind === "blood" ? "224,96,90" : "210,90,80";
 
       ctx.save();
-      const g = ctx.createRadialGradient(t.x, t.y, 0, t.x, t.y, t.r);
+      const g = radialGrad(ctx, t.x, t.y, 0, t.x, t.y, t.r);
       g.addColorStop(0, `rgba(${rgb},0.22)`);
       g.addColorStop(0.75, `rgba(${rgb},0.10)`);
       g.addColorStop(1, `rgba(${rgb},0)`);
@@ -654,7 +687,7 @@ function drawBossHazards(ctx: CanvasRenderingContext2D, w: World, time: number):
       ctx.stroke();
     } else {
       ctx.globalAlpha = 0.45 + 0.45 * k;
-      const g = ctx.createRadialGradient(h.x, h.y, 0, h.x, h.y, h.r);
+      const g = radialGrad(ctx, h.x, h.y, 0, h.x, h.y, h.r);
       g.addColorStop(0, `rgba(${rgb},0.85)`);
       g.addColorStop(0.55, `rgba(${rgb},0.55)`);
       g.addColorStop(0.88, `rgba(${rgb},0.28)`);
@@ -679,7 +712,7 @@ function drawBossShots(ctx: CanvasRenderingContext2D, w: World, time: number): v
     const tone = s.tone ?? "ghost";
     const rgb =
       tone === "poison" ? "180,225,90" : tone === "blood" ? "224,96,90" : tone === "thunder" ? "232,208,112" : "140,230,190";
-    const g = ctx.createRadialGradient(s.x, s.y, 0, s.x, s.y, 18);
+    const g = radialGrad(ctx, s.x, s.y, 0, s.x, s.y, 18);
     g.addColorStop(0, `rgba(255,255,255,0.7)`);
     g.addColorStop(1, `rgba(${rgb},0)`);
     ctx.fillStyle = g;
@@ -691,7 +724,7 @@ function drawBossShots(ctx: CanvasRenderingContext2D, w: World, time: number): v
     const sp = Math.hypot(s.vx, s.vy) || 1;
     const tx = s.x - (s.vx / sp) * 22;
     const ty = s.y - (s.vy / sp) * 22;
-    const tg = ctx.createLinearGradient(tx, ty, s.x, s.y);
+    const tg = linearGrad(ctx, tx, ty, s.x, s.y);
     tg.addColorStop(0, `rgba(${rgb},0)`);
     tg.addColorStop(1, `rgba(${rgb},0.55)`);
     ctx.strokeStyle = tg;
@@ -749,7 +782,7 @@ function drawBoss(ctx: CanvasRenderingContext2D, e: EnemyEntity, time: number): 
 
   // 狂暴红晕
   if (b.raged) {
-    const g = ctx.createRadialGradient(0, 0, r * 0.6, 0, 0, r * 1.6);
+    const g = radialGrad(ctx, 0, 0, r * 0.6, 0, 0, r * 1.6);
     g.addColorStop(0, "rgba(226,90,80,0.35)");
     g.addColorStop(1, "rgba(226,90,80,0)");
     ctx.fillStyle = g;
@@ -909,7 +942,7 @@ function drawBossBlood(
   const pulse = 1 + Math.sin(time * 3) * 0.04;
   ctx.save();
   ctx.scale(pulse, pulse);
-  const g = ctx.createRadialGradient(-r * 0.2, -r * 0.25, r * 0.15, 0, 0, r);
+  const g = radialGrad(ctx, -r * 0.2, -r * 0.25, r * 0.15, 0, 0, r);
   g.addColorStop(0, e.flash > 0 ? "#ffd9d4" : "#b84656");
   g.addColorStop(0.6, "#8f2a3c");
   g.addColorStop(1, "#5d1522");
@@ -966,7 +999,7 @@ function drawBossAvatar(
   r: number,
   time: number,
 ): void {
-  const g = ctx.createRadialGradient(0, 0, r * 0.15, 0, 0, r);
+  const g = radialGrad(ctx, 0, 0, r * 0.15, 0, 0, r);
   g.addColorStop(0, e.flash > 0 ? "#fffbe0" : "#4a4430");
   g.addColorStop(0.65, "#2a2820");
   g.addColorStop(1, "#14130e");
@@ -1254,7 +1287,7 @@ function drawEnemyBody(
 
   if (e.def.id === "ghost_fire") {
     // 鬼火：半透明发光球，飘在半空
-    const g = ctx.createRadialGradient(0, 0, 0, 0, 0, r * 1.9);
+    const g = radialGrad(ctx, 0, 0, 0, 0, 0, r * 1.9);
     g.addColorStop(0, "rgba(214,255,238,0.95)");
     g.addColorStop(0.45, "rgba(150,236,198,0.55)");
     g.addColorStop(1, "rgba(120,220,180,0)");
@@ -1421,7 +1454,7 @@ function drawSwordArrays(ctx: CanvasRenderingContext2D, w: World): void {
     // 已落段：中心一道竖向剑光柱
     if (a.done > 0) {
       const frac = a.done / a.ticks;
-      const g = ctx.createLinearGradient(a.x, a.y - 260, a.x, a.y + 40);
+      const g = linearGrad(ctx, a.x, a.y - 260, a.x, a.y + 40);
       g.addColorStop(0, "rgba(200,180,255,0)");
       g.addColorStop(1, `rgba(214,196,255,${0.45 * frac})`);
       ctx.fillStyle = g;
