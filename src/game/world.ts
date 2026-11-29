@@ -177,7 +177,21 @@ export function xpNeeded(level: number): number {
 /** 劫主出场延迟（秒）：先清一波小妖再压上来 */
 const BOSS_INTRO_DELAY = 8;
 /** 劫主锁波：倒计时走完后仍有这么多秒可斩首，期满遁走 */
-const BOSS_GATE_LIMIT = 30;
+const BOSS_GATE_LIMIT = 40;
+/** 劫主突进节奏：每 7.2 秒贴一次身，持续 1.8 秒。原来它永久停在 95~130px，
+ *  玩家站着不动就能和它对射半小时——这就是「白骨道人被站撸」。 */
+const LUNGE_CYCLE = 7.2;
+const LUNGE_TIME = 1.8;
+/** 突进期的速度：取「玩家速度 × 1.12」，保证追得上又不会瞬移贴脸。
+ *  不能写成劫主自身速度的倍数——蜈蚣 speedMul 0.8，乘 2.4 就是 1.92 倍玩家速度，谁也跑不掉。 */
+const LUNGE_RUSH = 1.12;
+/** 突进撞上来的伤害倍率：站桩不动被劫主冲撞，比主动贴打更疼 */
+const LUNGE_HIT = 1.2;
+/** 现身头几秒先不突进，给玩家一段「先削血再躲」的缓冲（劫主斩首窗共 40 秒）。
+ *  不能给太久：成型玩家 4~5 秒就能把白骨打死，宽限 6 秒等于整场都不突进，又变回站撸。 */
+const LUNGE_GRACE = 3.5;
+/** 撞完把自己弹开的距离：让贴身变成节奏，而不是贴脸持续磨血 */
+const LUNGE_KNOCK = 46;
 /** 阵眼（阵盘/八卦阵/九宫阵/蚩尤旗）与召唤物（招魂幡/万魂幡）都属「静态件」：
  *  伤害取自法宝面板、不随波次变，又不会像玩家那样买装滚雪球，中后期必然掉队。
  *  所以给它们一条与敌人血量同阶的成长线，参数放在 balance.json 的 staticGear，方便一起调。
@@ -3186,11 +3200,20 @@ export class World {
         (!!rg.onGate && this.gateStarted && this.timeLeft <= 0));
 
     // 吸血通道与预警期内站桩，不追不推
+    // 劫主不再永久悬停在 95~130px —— 那样它会和站着不动的玩家对射，两边都不动。
+    // 改为周期性突进：每 LUNGE_CYCLE 秒贴一次身，持续 LUNGE_TIME 秒，逼玩家挪窝。
+    // 现身先给 LUNGE_GRACE 秒的输出窗口，之后才进入「每 7.2 秒突进一次」的节奏
+    b.lungeClock = b.intro <= 0 ? (b.lungeClock ?? -LUNGE_GRACE) + dt : -LUNGE_GRACE;
+    const lunging = b.intro <= 0 && b.lungeClock > 0 && b.lungeClock % LUNGE_CYCLE < LUNGE_TIME;
     if (b.intro <= 0 && !b.drain && !(b.teles && b.teles.length)) {
-      if (d > 130) {
-        e.x += (dx / d) * e.speed * dt;
-        e.y += (dy / d) * e.speed * dt;
-      } else if (d < 95) {
+      // 突进期要贴到「能咬到」的距离（e.r + p.r 是接触判定线），不是停在判定线外
+      const hold = lunging ? e.r + p.r - 6 : 112;
+      const near = lunging ? hold : hold + 8;
+      const speed = lunging ? Math.max(e.speed, p.speed * LUNGE_RUSH) : e.speed;
+      if (d > near) {
+        e.x += (dx / d) * speed * dt;
+        e.y += (dy / d) * speed * dt;
+      } else if (!lunging && d < 95) {
         e.x -= (dx / d) * e.speed * 0.6 * dt;
         e.y -= (dy / d) * e.speed * 0.6 * dt;
       }
@@ -3198,7 +3221,13 @@ export class World {
     e.x = clamp(e.x, e.r, WORLD_W - e.r);
     e.y = clamp(e.y, e.r, WORLD_H - e.r);
 
-    if (d < e.r + p.r && p.iframes <= 0 && !b.drain) this.damagePlayer(e.damage);
+    // 接触伤害：突进期撞上来的是「劫主一击」，比玩家自己贴上去挨的狠
+    if (d < e.r + p.r && p.iframes <= 0 && !b.drain) {
+      this.damagePlayer(e.damage * (lunging ? LUNGE_HIT : 1));
+      // 撞完自己被弹开一段：否则它会贴着玩家每 0.6 秒磨一次，近战玩家连打三下就死
+      e.x += ((e.x - p.x) / d) * LUNGE_KNOCK;
+      e.y += ((e.y - p.y) / d) * LUNGE_KNOCK;
+    }
 
     // 掉血触发的一次性阶段：分裂 / 分身 / 雷暴解锁
     if (b.intro <= 0) this.bossStage(e, pct);

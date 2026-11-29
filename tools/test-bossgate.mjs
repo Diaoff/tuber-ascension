@@ -123,8 +123,8 @@ await page.evaluate(() => {
   const w = window.__world;
   w.spawnBoss("bone_daoist");
 });
-const e1 = await tick(0.1); // 进锁波，gateLeft = 30
-const e2 = await tick(1, 31); // 走满 31 秒
+const e1 = await tick(0.1); // 进锁波，gateLeft = 40
+const e2 = await tick(1, 41); // 走满 41 秒
 check("锁波期满劫主遁走", e2.escaped === true && e2.phase === "insight", `escaped ${e2.escaped} / phase ${e2.phase}`);
 check(
   "遁走只给三成劫赏（ceil(8/3) = 3）",
@@ -165,7 +165,7 @@ await page.evaluate(() => {
   }
 });
 const g1 = await tick(0.1);
-const g2 = await tick(1, 31);
+const g2 = await tick(1, 41); // 斩首窗 40 秒
 check(
   "第 20 劫劫主遁走 → 不算通关",
   w20.boss === true && g2.escaped === true && g2.phase === "dead",

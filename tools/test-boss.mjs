@@ -1,7 +1,7 @@
 /**
  * 四劫主分型冒烟
  * 1. 四道劫主波各自绑定不同劫主
- * 2. 千年蜈蚣：血量倍率 18 / 毒痕 / 遁地（不吃索敌）/ 出土到玩家附近 / 40% 断四节
+ * 2. 千年蜈蚣：血量倍率 22 / 毒痕 / 遁地（不吃索敌）/ 出土到玩家附近 / 40% 断四节
  * 3. 血魔老祖：吸血通道回血、75% 血分身、40% 血雨
  * 4. 雷劫化身：4 根雷柱预警、追踪雷珠、30% 全屏雷暴环会走
  * 5. 白骨道人：骨甲只他一家，火属性破甲 ×1.5，其他属性 ×0.5
@@ -102,7 +102,7 @@ const centBase = await page.evaluate(() => {
   const b = w.enemies.find((e) => e.boss);
   return { hpMul: b.def.hpMul };
 });
-check("蜈蚣血量倍率 18", centBase.hpMul === 18, `hpMul ${centBase.hpMul}`);
+check("蜈蚣血量倍率 22", centBase.hpMul === 22, `hpMul ${centBase.hpMul}`);
 
 // 毒痕：castCount % 3 === 0 那一招
 const c1 = await page.evaluate(() => {

@@ -204,7 +204,7 @@
       "tags": [
         "xie"
       ],
-      "hpMul": 11,
+      "hpMul": 18,
       "speedMul": 0.55,
       "damage": 28,
       "radius": 40,
@@ -275,7 +275,7 @@
         "yao",
         "poison"
       ],
-      "hpMul": 18,
+      "hpMul": 22,
       "speedMul": 0.8,
       "damage": 32,
       "radius": 52,
@@ -341,7 +341,7 @@
         "xie",
         "blood"
       ],
-      "hpMul": 20,
+      "hpMul": 24,
       "speedMul": 0.7,
       "damage": 35,
       "radius": 46,
@@ -419,7 +419,7 @@
         "thunder",
         "tribulation"
       ],
-      "hpMul": 26,
+      "hpMul": 28,
       "speedMul": 0.65,
       "damage": 38,
       "radius": 50,

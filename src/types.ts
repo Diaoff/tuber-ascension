@@ -83,6 +83,8 @@ export interface BossCtrl {
   cast?: { name: string; t: number } | null;
   /** 已触发过的一次性阶段（split / clones / storm） */
   marks?: string[];
+  /** 突进入侵计时：劫主不再永久悬停在 95~130px，每隔几秒冲上来贴一次身 */
+  lungeClock?: number;
 }
 
 export interface EnemyEntity {
