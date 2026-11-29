@@ -1051,6 +1051,7 @@ export class World {
    * 这样同批四张不撞属性、连点同一属性要付衰减代价，独特词条也不会绕过这道墙。
    */
   private insightAttrKey(def: InsightDef): string {
+    if (def.attr) return def.attr;
     const keys = Object.keys(def.effect ?? {});
     return keys[0] ?? `id:${def.id}`;
   }

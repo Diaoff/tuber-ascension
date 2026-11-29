@@ -140,14 +140,21 @@ function drawCard(
   ctx.fillStyle = "#f0e9d6";
   ctx.fillText(def.name, cx, r.y + 158);
 
-  // 描述
+  // 描述：主收益一行，顿悟的代价（逗号之后）单独用暗红标出
   ctx.font = `400 14px ${FONT}`;
-  ctx.fillStyle = "rgba(214,206,190,0.82)";
-  const lines = wrap(ctx, def.desc, r.w - 40);
+  const [gain, cost] = def.desc.split("，");
   let ly = r.y + 190;
-  for (const l of lines) {
+  ctx.fillStyle = "rgba(214,206,190,0.82)";
+  for (const l of wrap(ctx, gain ?? "", r.w - 40)) {
     ctx.fillText(l, cx, ly);
     ly += 21;
+  }
+  if (cost) {
+    ctx.fillStyle = "rgba(224,146,122,0.92)";
+    for (const l of wrap(ctx, cost, r.w - 40)) {
+      ctx.fillText(l, cx, ly);
+      ly += 21;
+    }
   }
 
   // 底部提示

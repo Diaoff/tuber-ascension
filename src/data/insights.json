@@ -1,390 +1,438 @@
 {
-  "version": "0.2",
-  "note": "悟道词条：每渡一劫免费四选一。改为一套「属性 × 三重」的矩阵（同名不同重），tier 决定权重（T1 3 / T2 2 / T3 1）与保底门槛；单属性词条按属性键同批去重、按已选次数衰减，防止一条属性点满。多键的独特词条不占属性名额。",
+  "version": "0.3",
+  "note": "悟道词条：每渡一劫免费四选一。16 类属性各三重（常悟/妙悟/顿悟），数值 1.6~1.8 倍递进，顿悟档一律带代价；另加 6 条多键独特牌。attr 为主属性键：同批四张不许撞 attr、同一 attr 每选一次权重 −20%、满 6 次断供，单条最多读两遍。",
   "insights": [
     {
       "id": "maxHp",
-      "name": "淬体诀",
+      "name": "淬体诀·一重",
       "tier": 1,
       "weight": 3,
-      "desc": "气血上限 +10",
-      "effect": {"maxHp": 10}
+      "desc": "气血上限 +6",
+      "effect": {"maxHp": 6},
+      "attr": "maxHp"
     },
     {
       "id": "maxHp2",
-      "name": "洗髓诀",
+      "name": "洗髓诀·二重",
       "tier": 2,
       "weight": 2,
-      "desc": "气血上限 +20",
-      "effect": {"maxHp": 20}
+      "desc": "气血上限 +11",
+      "effect": {"maxHp": 11},
+      "attr": "maxHp"
     },
     {
       "id": "maxHp3",
-      "name": "换骨诀",
+      "name": "换骨诀·三重",
       "tier": 3,
       "weight": 1,
-      "desc": "气血上限 +34",
-      "effect": {"maxHp": 34}
+      "desc": "气血上限 +18，移速 −4%",
+      "effect": {"maxHp": 18, "speedPct": -4},
+      "attr": "maxHp"
     },
     {
       "id": "damagePct",
-      "name": "玄元诀",
+      "name": "玄元诀·一重",
       "tier": 1,
       "weight": 3,
-      "desc": "术威 +7%",
-      "effect": {"damagePct": 7}
+      "desc": "术威 +4%",
+      "effect": {"damagePct": 4},
+      "attr": "damagePct"
     },
     {
       "id": "damagePct2",
-      "name": "玄阳诀",
+      "name": "玄阳诀·二重",
       "tier": 2,
       "weight": 2,
-      "desc": "术威 +13%",
-      "effect": {"damagePct": 13}
+      "desc": "术威 +7%",
+      "effect": {"damagePct": 7},
+      "attr": "damagePct"
     },
     {
       "id": "damagePct3",
-      "name": "焚天诀",
+      "name": "焚天诀·三重",
       "tier": 3,
       "weight": 1,
-      "desc": "术威 +21%",
-      "effect": {"damagePct": 21}
+      "desc": "术威 +12%，气血上限 −5%",
+      "effect": {"damagePct": 12, "maxHpPct": -5},
+      "attr": "damagePct"
     },
     {
       "id": "melee",
-      "name": "锋锐诀",
+      "name": "锋锐诀·一重",
       "tier": 1,
       "weight": 3,
-      "desc": "近战伤害 +10",
-      "effect": {"melee": 10}
+      "desc": "近战伤害 +6",
+      "effect": {"melee": 6},
+      "attr": "melee"
     },
     {
       "id": "melee2",
-      "name": "破军诀",
+      "name": "破军诀·二重",
       "tier": 2,
       "weight": 2,
-      "desc": "近战伤害 +18",
-      "effect": {"melee": 18}
+      "desc": "近战伤害 +11",
+      "effect": {"melee": 11},
+      "attr": "melee"
     },
     {
       "id": "melee3",
-      "name": "斩岳诀",
+      "name": "斩岳诀·三重",
       "tier": 3,
       "weight": 1,
-      "desc": "近战伤害 +30",
-      "effect": {"melee": 30}
+      "desc": "近战伤害 +18，气运 −8",
+      "effect": {"melee": 18, "luck": -8},
+      "attr": "melee"
     },
     {
       "id": "ranged",
-      "name": "灵射诀",
+      "name": "灵射诀·一重",
       "tier": 1,
       "weight": 3,
-      "desc": "远程伤害 +10",
-      "effect": {"ranged": 10}
+      "desc": "远程伤害 +6",
+      "effect": {"ranged": 6},
+      "attr": "ranged"
     },
     {
       "id": "ranged2",
-      "name": "穿云诀",
+      "name": "穿云诀·二重",
       "tier": 2,
       "weight": 2,
-      "desc": "远程伤害 +18",
-      "effect": {"ranged": 18}
+      "desc": "远程伤害 +11",
+      "effect": {"ranged": 11},
+      "attr": "ranged"
     },
     {
       "id": "ranged3",
-      "name": "贯日诀",
+      "name": "贯日诀·三重",
       "tier": 3,
       "weight": 1,
-      "desc": "远程伤害 +30",
-      "effect": {"ranged": 30}
+      "desc": "远程伤害 +18，移速 −4%",
+      "effect": {"ranged": 18, "speedPct": -4},
+      "attr": "ranged"
     },
     {
       "id": "elemental",
-      "name": "五行诀",
+      "name": "五行诀·一重",
       "tier": 1,
       "weight": 3,
-      "desc": "元素伤害 +10",
-      "effect": {"elemental": 10}
+      "desc": "元素伤害 +6",
+      "effect": {"elemental": 6},
+      "attr": "elemental"
     },
     {
       "id": "elemental2",
-      "name": "八卦诀",
+      "name": "八卦诀·二重",
       "tier": 2,
       "weight": 2,
-      "desc": "元素伤害 +18",
-      "effect": {"elemental": 18}
+      "desc": "元素伤害 +11",
+      "effect": {"elemental": 11},
+      "attr": "elemental"
     },
     {
       "id": "elemental3",
-      "name": "周天诀",
+      "name": "周天诀·三重",
       "tier": 3,
       "weight": 1,
-      "desc": "元素伤害 +30",
-      "effect": {"elemental": 30}
+      "desc": "元素伤害 +18，气运 −8",
+      "effect": {"elemental": 18, "luck": -8},
+      "attr": "elemental"
     },
     {
       "id": "attackSpeed",
-      "name": "疾手诀",
+      "name": "疾手诀·一重",
       "tier": 1,
       "weight": 3,
-      "desc": "出手速度 +7",
-      "effect": {"attackSpeed": 7}
+      "desc": "出手速度 +4%",
+      "effect": {"attackSpeed": 4},
+      "attr": "attackSpeed"
     },
     {
       "id": "attackSpeed2",
-      "name": "电光诀",
+      "name": "电光诀·二重",
       "tier": 2,
       "weight": 2,
-      "desc": "出手速度 +13",
-      "effect": {"attackSpeed": 13}
+      "desc": "出手速度 +7%",
+      "effect": {"attackSpeed": 7},
+      "attr": "attackSpeed"
     },
     {
       "id": "attackSpeed3",
-      "name": "无影诀",
+      "name": "无影诀·三重",
       "tier": 3,
       "weight": 1,
-      "desc": "出手速度 +20",
-      "effect": {"attackSpeed": 20}
+      "desc": "出手速度 +11%，法宝射程 −10%",
+      "effect": {"attackSpeed": 11, "rangePct": -10},
+      "attr": "attackSpeed"
     },
     {
       "id": "crit",
-      "name": "破妄诀",
+      "name": "破妄诀·一重",
       "tier": 1,
       "weight": 3,
-      "desc": "暴击率 +8",
-      "effect": {"crit": 8}
+      "desc": "暴击率 +5%",
+      "effect": {"crit": 5},
+      "attr": "crit"
     },
     {
       "id": "crit2",
-      "name": "洞玄诀",
+      "name": "洞玄诀·二重",
       "tier": 2,
       "weight": 2,
-      "desc": "暴击率 +13",
-      "effect": {"crit": 13}
+      "desc": "暴击率 +8%",
+      "effect": {"crit": 8},
+      "attr": "crit"
     },
     {
       "id": "crit3",
-      "name": "天眼诀",
+      "name": "天眼诀·三重",
       "tier": 3,
       "weight": 1,
-      "desc": "暴击率 +21",
-      "effect": {"crit": 21}
+      "desc": "暴击率 +13%，气血上限 −4%",
+      "effect": {"crit": 13, "maxHpPct": -4},
+      "attr": "crit"
     },
     {
       "id": "armor",
-      "name": "罡气诀",
+      "name": "罡气诀·一重",
       "tier": 1,
       "weight": 3,
-      "desc": "罡气 +4",
-      "effect": {"armor": 4}
+      "desc": "罡气 +3",
+      "effect": {"armor": 3},
+      "attr": "armor"
     },
     {
       "id": "armor2",
-      "name": "玄甲诀",
+      "name": "玄甲诀·二重",
       "tier": 2,
       "weight": 2,
-      "desc": "罡气 +8",
-      "effect": {"armor": 8}
+      "desc": "罡气 +5",
+      "effect": {"armor": 5},
+      "attr": "armor"
     },
     {
       "id": "armor3",
-      "name": "金刚诀",
+      "name": "金刚诀·三重",
       "tier": 3,
       "weight": 1,
-      "desc": "罡气 +13",
-      "effect": {"armor": 13}
+      "desc": "罡气 +8，移速 −5%",
+      "effect": {"armor": 8, "speedPct": -5},
+      "attr": "armor"
     },
     {
       "id": "dodge",
-      "name": "遁光诀",
+      "name": "遁光诀·一重",
       "tier": 1,
       "weight": 3,
-      "desc": "闪避 +5",
-      "effect": {"dodge": 5}
+      "desc": "闪避 +3%",
+      "effect": {"dodge": 3},
+      "attr": "dodge"
     },
     {
       "id": "dodge2",
-      "name": "无相诀",
+      "name": "无相诀·二重",
       "tier": 2,
       "weight": 2,
-      "desc": "闪避 +9",
-      "effect": {"dodge": 9}
+      "desc": "闪避 +5%",
+      "effect": {"dodge": 5},
+      "attr": "dodge"
     },
     {
       "id": "dodge3",
-      "name": "化虚诀",
+      "name": "化虚诀·三重",
       "tier": 3,
       "weight": 1,
-      "desc": "闪避 +14",
-      "effect": {"dodge": 14}
+      "desc": "闪避 +8%，术威 −5%",
+      "effect": {"dodge": 8, "damagePct": -5},
+      "attr": "dodge"
     },
     {
       "id": "speedPct",
-      "name": "御风诀",
+      "name": "御风诀·一重",
       "tier": 1,
       "weight": 3,
-      "desc": "移速 +8%",
-      "effect": {"speedPct": 8}
+      "desc": "移速 +5%",
+      "effect": {"speedPct": 5},
+      "attr": "speedPct"
     },
     {
       "id": "speedPct2",
-      "name": "踏云诀",
+      "name": "踏云诀·二重",
       "tier": 2,
       "weight": 2,
-      "desc": "移速 +14%",
-      "effect": {"speedPct": 14}
+      "desc": "移速 +9%",
+      "effect": {"speedPct": 9},
+      "attr": "speedPct"
     },
     {
       "id": "speedPct3",
-      "name": "缩地诀",
+      "name": "缩地诀·三重",
       "tier": 3,
       "weight": 1,
-      "desc": "移速 +22%",
-      "effect": {"speedPct": 22}
+      "desc": "移速 +14%，近战伤害 −8",
+      "effect": {"speedPct": 14, "melee": -8},
+      "attr": "speedPct"
     },
     {
       "id": "regen",
-      "name": "回春诀",
+      "name": "回春诀·一重",
       "tier": 1,
       "weight": 3,
-      "desc": "每秒回血 +3",
-      "effect": {"regen": 3}
+      "desc": "每秒回血 +2",
+      "effect": {"regen": 2},
+      "attr": "regen"
     },
     {
       "id": "regen2",
-      "name": "生生诀",
+      "name": "生生诀·二重",
       "tier": 2,
       "weight": 2,
-      "desc": "每秒回血 +5",
-      "effect": {"regen": 5}
+      "desc": "每秒回血 +3",
+      "effect": {"regen": 3},
+      "attr": "regen"
     },
     {
       "id": "regen3",
-      "name": "长春诀",
+      "name": "长春诀·三重",
       "tier": 3,
       "weight": 1,
-      "desc": "每秒回血 +8",
-      "effect": {"regen": 8}
+      "desc": "每秒回血 +5，移速 −3%",
+      "effect": {"regen": 5, "speedPct": -3},
+      "attr": "regen"
     },
     {
       "id": "lifesteal",
-      "name": "噬灵诀",
+      "name": "噬灵诀·一重",
       "tier": 1,
       "weight": 3,
       "desc": "噬灵 +1",
-      "effect": {"lifesteal": 1}
+      "effect": {"lifesteal": 1},
+      "attr": "lifesteal"
     },
     {
       "id": "lifesteal2",
-      "name": "吞元诀",
+      "name": "吞元诀·二重",
       "tier": 2,
       "weight": 2,
       "desc": "噬灵 +2",
-      "effect": {"lifesteal": 2}
+      "effect": {"lifesteal": 2},
+      "attr": "lifesteal"
     },
     {
       "id": "lifesteal3",
-      "name": "蚀天诀",
+      "name": "蚀天诀·三重",
       "tier": 3,
       "weight": 1,
-      "desc": "噬灵 +3",
-      "effect": {"lifesteal": 3}
+      "desc": "噬灵 +3，气血上限 −6%",
+      "effect": {"lifesteal": 3, "maxHpPct": -6},
+      "attr": "lifesteal"
     },
     {
       "id": "luck",
-      "name": "气运诀",
+      "name": "气运诀·一重",
       "tier": 1,
       "weight": 3,
-      "desc": "气运 +12",
-      "effect": {"luck": 12}
+      "desc": "气运 +8",
+      "effect": {"luck": 8},
+      "attr": "luck"
     },
     {
       "id": "luck2",
-      "name": "鸿运诀",
+      "name": "鸿运诀·二重",
       "tier": 2,
       "weight": 2,
-      "desc": "气运 +22",
-      "effect": {"luck": 22}
+      "desc": "气运 +14",
+      "effect": {"luck": 14},
+      "attr": "luck"
     },
     {
       "id": "luck3",
-      "name": "天眷诀",
+      "name": "天眷诀·三重",
       "tier": 3,
       "weight": 1,
-      "desc": "气运 +36",
-      "effect": {"luck": 36}
+      "desc": "气运 +21，术威 −5%",
+      "effect": {"luck": 21, "damagePct": -5},
+      "attr": "luck"
     },
     {
       "id": "harvesting",
-      "name": "采灵诀",
+      "name": "采灵诀·一重",
       "tier": 1,
       "weight": 3,
-      "desc": "采灵 +10",
-      "effect": {"harvesting": 10}
+      "desc": "采灵 +6%",
+      "effect": {"harvesting": 6},
+      "attr": "harvesting"
     },
     {
       "id": "harvesting2",
-      "name": "聚宝诀",
+      "name": "聚宝诀·二重",
       "tier": 2,
       "weight": 2,
-      "desc": "采灵 +18",
-      "effect": {"harvesting": 18}
+      "desc": "采灵 +11%",
+      "effect": {"harvesting": 11},
+      "attr": "harvesting"
     },
     {
       "id": "harvesting3",
-      "name": "纳须诀",
+      "name": "纳须诀·三重",
       "tier": 3,
       "weight": 1,
-      "desc": "采灵 +30",
-      "effect": {"harvesting": 30}
+      "desc": "采灵 +18%，近战伤害 −8",
+      "effect": {"harvesting": 18, "melee": -8},
+      "attr": "harvesting"
     },
     {
       "id": "rangePct",
-      "name": "器长诀",
+      "name": "器长诀·一重",
       "tier": 1,
       "weight": 3,
-      "desc": "法宝射程 +10",
-      "effect": {"rangePct": 10}
+      "desc": "法宝射程 +6%",
+      "effect": {"rangePct": 6},
+      "attr": "rangePct"
     },
     {
       "id": "rangePct2",
-      "name": "千机诀",
+      "name": "千机诀·二重",
       "tier": 2,
       "weight": 2,
-      "desc": "法宝射程 +18",
-      "effect": {"rangePct": 18}
+      "desc": "法宝射程 +11%",
+      "effect": {"rangePct": 11},
+      "attr": "rangePct"
     },
     {
       "id": "rangePct3",
-      "name": "万里诀",
+      "name": "万里诀·三重",
       "tier": 3,
       "weight": 1,
-      "desc": "法宝射程 +30",
-      "effect": {"rangePct": 30}
+      "desc": "法宝射程 +18%，近战伤害 −6",
+      "effect": {"rangePct": 18, "melee": -6},
+      "attr": "rangePct"
     },
     {
       "id": "engineering",
-      "name": "阵道诀",
+      "name": "阵道诀·一重",
       "tier": 1,
       "weight": 3,
-      "desc": "阵道 +12",
-      "effect": {"engineering": 12}
+      "desc": "阵道 +8",
+      "effect": {"engineering": 8},
+      "attr": "engineering"
     },
     {
       "id": "engineering2",
-      "name": "奇门诀",
+      "name": "奇门诀·二重",
       "tier": 2,
       "weight": 2,
-      "desc": "阵道 +22",
-      "effect": {"engineering": 22}
+      "desc": "阵道 +14",
+      "effect": {"engineering": 14},
+      "attr": "engineering"
     },
     {
       "id": "engineering3",
-      "name": "天罗诀",
+      "name": "天罗诀·三重",
       "tier": 3,
       "weight": 1,
-      "desc": "阵道 +36",
-      "effect": {"engineering": 36}
+      "desc": "阵道 +21，移速 −4%",
+      "effect": {"engineering": 21, "speedPct": -4},
+      "attr": "engineering"
     },
     {
       "id": "kaiqiao",
@@ -392,47 +440,53 @@
       "tier": 3,
       "weight": 1,
       "desc": "灵窍 +1（可多持一件法宝）",
-      "effect": {"slots": 1}
-    },
-    {
-      "id": "yongdong",
-      "name": "永动诀",
-      "tier": 3,
-      "weight": 1,
-      "desc": "出手速度 +26%，移速 -6%",
-      "effect": {"attackSpeed": 26, "speedPct": -6}
-    },
-    {
-      "id": "xueran",
-      "name": "血燃诀",
-      "tier": 3,
-      "weight": 1,
-      "desc": "术威 +30%，气血上限 -10%",
-      "effect": {"damagePct": 30, "maxHpPct": -10}
-    },
-    {
-      "id": "kuxiu",
-      "name": "苦修诀",
-      "tier": 2,
-      "weight": 2,
-      "desc": "术威 +16%，每秒回血 -2",
-      "effect": {"damagePct": 16, "regen": -2}
-    },
-    {
-      "id": "jixing",
-      "name": "疾行诀",
-      "tier": 2,
-      "weight": 2,
-      "desc": "移速 +18%，罡气 -3",
-      "effect": {"speedPct": 18, "armor": -3}
+      "effect": {"slots": 1},
+      "attr": "slots"
     },
     {
       "id": "daoji",
       "name": "道基诀",
       "tier": 3,
       "weight": 1,
-      "desc": "气血上限 +20%（按比例）",
-      "effect": {"maxHpPct": 20}
+      "desc": "气血上限 +16%，闪避 −4%",
+      "effect": {"maxHpPct": 16, "dodge": -4},
+      "attr": "maxHpPct"
+    },
+    {
+      "id": "yongdong",
+      "name": "永动诀",
+      "tier": 3,
+      "weight": 1,
+      "desc": "出手速度 +18%，移速 −6%",
+      "effect": {"attackSpeed": 18, "speedPct": -6},
+      "attr": "attackSpeed"
+    },
+    {
+      "id": "xueran",
+      "name": "血燃诀",
+      "tier": 3,
+      "weight": 1,
+      "desc": "术威 +20%，气血上限 −10%",
+      "effect": {"damagePct": 20, "maxHpPct": -10},
+      "attr": "damagePct"
+    },
+    {
+      "id": "kuxiu",
+      "name": "苦修诀",
+      "tier": 2,
+      "weight": 2,
+      "desc": "术威 +10%，移速 −3%",
+      "effect": {"damagePct": 10, "speedPct": -3},
+      "attr": "damagePct"
+    },
+    {
+      "id": "jixing",
+      "name": "疾行诀",
+      "tier": 2,
+      "weight": 2,
+      "desc": "移速 +16%，闪避 −4%",
+      "effect": {"speedPct": 16, "dodge": -4},
+      "attr": "speedPct"
     }
   ]
 }

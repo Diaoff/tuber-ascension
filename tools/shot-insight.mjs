@@ -25,11 +25,15 @@ const info = await page.evaluate(() => {
   w.xp = 30;
   w.xpNext = 256;
   w.pendingPicks = 1;
-  w.insightPicks = ["淬体诀", "玄元诀", "疾手诀", "罡气诀"];
+  w.insightPicks = ["淬体诀·一重", "玄元诀·一重", "罡气诀·一重", "疾手诀·一重"];
   w.insightRerollWave = 6;
   w.insightRerolls = 0;
   w.phase = "insight";
-  w.rollInsights();
+  // 重摇到出现「带代价的顿悟」，否则截不到这一轮的重点
+  for (let i = 0; i < 12; i++) {
+    w.rollInsights();
+    if (w.insightOptions.some((o) => o.tier === 3 && o.desc.includes("，"))) break;
+  }
   w.floaters = [];
   w.bursts = [];
   return {

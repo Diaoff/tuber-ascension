@@ -2,7 +2,7 @@ import type { EnemyDef, WeaponDef } from "./config";
 
 export type Phase = "title" | "wave" | "insight" | "shop" | "dead" | "win";
 
-/** 悟道词条：每渡一劫免费三选一 */
+/** 悟道词条：每渡一劫免费四选一 */
 export interface InsightDef {
   id: string;
   name: string;
@@ -10,6 +10,8 @@ export interface InsightDef {
   weight: number;
   desc: string;
   effect: Record<string, number>;
+  /** 主属性键：同批去重、连选衰减、断供都按它算（多键独特牌也有） */
+  attr?: string;
 }
 
 export interface Player {
