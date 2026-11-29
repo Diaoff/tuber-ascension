@@ -1773,6 +1773,7 @@ export class World {
         1,
         Math.round(
           def.damage * (hpScale < 1 ? 0.7 : 1) * this.diffDmgMul() * dmgGrow *
+          (BALANCE.enemy.dmgBaseMul ?? 1) *
             (e ? e.dmgMul : 1),
         ),
       ),
@@ -4108,7 +4109,7 @@ export class World {
       }
     }
 
-    p.iframes = 0.6;
+    p.iframes = (BALANCE as any).combat?.playerHitIframes ?? 0.35;
     p.hurt = 0.22;
     this.shake = Math.max(this.shake, 9);
 

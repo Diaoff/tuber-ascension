@@ -31,10 +31,17 @@ const check = (name, ok, info) => {
 const run = (fn, arg) => page.evaluate(fn, arg);
 
 // ---- 贴身加价：同样一件石锁，55 距离的平均伤害应高于 105 距离
-// 锁死随机数，排除 5% 暴击抖动（否则 24 次采样误差会盖过 13% 的档差）
+// 锁死随机数，排除 5% 暴击抖动（否则 24 次采样误差会盖过 13% 的档差）。
+// 注意：伤害管线走 util 的 Alea 统一随机源，stub Math.random 管不到它——
+// 必须 setSeed（M28：不锁种子时这条断言是掷硬币，ratio 会在 1.07~1.20 间跳）。
 const critOff = await run(() => {
   window.__rnd = Math.random;
   Math.random = () => 0.99;
+  return true;
+});
+await run(async () => {
+  const { setSeed } = await import("/src/core/util.ts");
+  setSeed(7);
   return true;
 });
 const close = await run(async () => {

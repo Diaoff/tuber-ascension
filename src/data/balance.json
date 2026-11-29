@@ -66,8 +66,10 @@
     "dmgGrowthPerWave": 0.09,
     "countBase": 8,
     "countGrowthPerWave": 0.11,
-    "contactDamageBase": 6,
+    "contactDamageBase": 7,
+    "dmgBaseMul": 1.15,
     "knockbackResist": 1,
+    "note": "M28 治「怪物伤害无感」：受击无敌帧 0.6→0.35（combat.playerHitIframes）+ 全体妖物伤害 ×1.15（dmgBaseMul，作用于 spawnAt 的 damage 公式；contactDamageBase 是历史遗留字段，未参与敌人伤害计算）。等效掉血速率约 ×1.7，凡劫基线胜率已多种子复验。",
     "difficulty": {
       "hpPerLevel": 0.35,
       "countPerLevel": 0.25,
@@ -77,6 +79,10 @@
   "bossGate": {
     "note": "劫主锁波斩首窗口（秒）：计时归零且劫主在场时开启，期满劫主遁走只给三成劫赏，第 20 劫遁走判负。窗口按「血厚 1.4–3.1 倍 + 频繁被打断输出」的常规玩家击杀时间反推，留失误余量。",
     "limit": 60
+  },
+  "combat": {
+    "note": "受击无敌帧（秒）：挨打后这段时间内免疫所有伤害。0.6 太长——密集妖群里等于白送半秒无敌，玩家感知「怪物没伤害」。收到 0.35 参考动作游戏手感（Brotato ≈0.3-0.4），续命丹的 1.2 秒喘息另算。",
+    "playerHitIframes": 0.35
   },
   "elite": {
     "note": "精英节点（照 Brotato 的精英设计）：每 N 波一次强制精英，作为「可控的高风险高收益节点」。早出生的精英有血量折扣（防早期堵死路线），必掉宝箱（回血 + 一件高阶货）。取代原先的概率精英（eliteBase/elitePerLevel 已废弃）。",
