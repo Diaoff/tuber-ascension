@@ -1,7 +1,7 @@
 import { Input } from "./core/input";
 import { createLoop } from "./core/loop";
 import { setViewSize, VIEW_H, VIEW_W, World } from "./game/world";
-import { drawWorld, setLowFx } from "./render/draw";
+import { ART_PX, drawWorld, drawWorldText, setLowFx } from "./render/draw";
 import { drawHud, setHudView } from "./render/hud";
 import { drawShop, hitTest } from "./render/shop-ui";
 import { drawInsight, hitInsight, hitInsightReroll } from "./render/insight-ui";
@@ -33,6 +33,13 @@ import {
 
 const canvas = document.getElementById("game") as HTMLCanvasElement;
 const ctx = canvas.getContext("2d")!;
+
+/**
+ * 像素层：世界先画进这块 1/ART_PX 的离屏画布（1280×720 时 640×360），
+ * 再用最近邻整数放大到主画布。HUD / 坊市 / 图鉴仍画在主画布全分辨率上。
+ */
+const artCanvas = document.createElement("canvas");
+const artCtx = artCanvas.getContext("2d")!;
 
 const input = new Input(canvas);
 const world = new World();
@@ -78,6 +85,11 @@ function resize(): void {
   }
   offX = (cssW - VIEW_W * scale) / 2;
   offY = (cssH - VIEW_H * scale) / 2;
+
+  // 像素画布按「艺术像素」定尺寸，1:1 覆盖整个逻辑视野
+  artCanvas.width = Math.ceil(VIEW_W / ART_PX);
+  artCanvas.height = Math.ceil(VIEW_H / ART_PX);
+  artCtx.imageSmoothingEnabled = false;
 
   // HUD 走屏幕空间：至少 1:1 屏幕像素（手机上不再缩到 7px），大屏按高度等比放大
   hudK = portrait ? 1 : Math.max(1, cssH / 720);
@@ -186,8 +198,33 @@ createLoop(
     ctx.fillStyle = "#0f1216";
     ctx.fillRect(0, 0, cssW, cssH);
 
+    // ---- 世界层：像素画布，1 艺术像素 = ART_PX 逻辑像素
+    artCtx.setTransform(1, 0, 0, 1, 0, 0);
+    artCtx.clearRect(0, 0, artCanvas.width, artCanvas.height);
+    artCtx.setTransform(1 / ART_PX, 0, 0, 1 / ART_PX, 0, 0);
+    artCtx.imageSmoothingEnabled = false;
+    drawWorld(artCtx, world, time);
+
+    // ---- 贴上主画布：最近邻整数放大，落点吸到设备像素上，像素格才不抖
+    ctx.imageSmoothingEnabled = false;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(
+      artCanvas,
+      0,
+      0,
+      artCanvas.width,
+      artCanvas.height,
+      Math.round(offX * dpr),
+      Math.round(offY * dpr),
+      Math.round(VIEW_W * scale * dpr),
+      Math.round(VIEW_H * scale * dpr),
+    );
+    ctx.imageSmoothingEnabled = true;
+
+    // ---- 飘字走全分辨率，压在像素层之上，数字不糊
     ctx.setTransform(dpr * scale, 0, 0, dpr * scale, dpr * offX, dpr * offY);
-    drawWorld(ctx, world, time);
+    drawWorldText(ctx, world);
+
     if (world.phase === "title") {
       drawTitle(ctx, world, time, pointer);
     } else if (world.phase === "shop") {

@@ -5,6 +5,13 @@ import type { World } from "../game/world";
 
 const FONT = '"PingFang SC","Noto Sans SC","Hiragino Sans GB",sans-serif';
 
+/**
+ * 像素风：世界层不再按屏幕分辨率画，而是先画进一块 1/ART_PX 大小的离屏画布，
+ * 再用最近邻放上去。一个「艺术像素」= ART_PX 个逻辑像素（1280×720 时 640×360）。
+ * HUD / 坊市 / 图鉴 / 标题仍走全分辨率，中文字才不会被像素格吃掉。
+ */
+export const ART_PX = 2;
+
 const C = {
   bg: "#141a1f",
   bgEdge: "#0b0f12",
@@ -56,82 +63,102 @@ export function drawWorld(
   drawSlashes(ctx, w);
   drawDecoy(ctx, w, time);
   drawPlayer(ctx, w, time);
-  drawFloaters(ctx, w);
 
+  ctx.restore();
+}
+
+/** 世界层里不该被像素化的东西（伤害飘字）：单独一遍，用全分辨率画在像素层之上 */
+export function drawWorldText(
+  ctx: CanvasRenderingContext2D,
+  w: World,
+): void {
+  ctx.save();
+  ctx.translate(-w.cam.x, -w.cam.y);
+  drawFloaters(ctx, w);
+  ctx.restore();
+}
+
+/**
+ * 把一小块矢量插画（道体头像、法宝图标）压成像素再贴回来，界面文字仍保持矢量清晰。
+ * 复用一块草稿画布，避免每帧新建。
+ */
+let blitCv: HTMLCanvasElement | null = null;
+export function pixelBlit(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  draw: (c: CanvasRenderingContext2D) => void,
+): void {
+  if (!blitCv) blitCv = document.createElement("canvas");
+  const cw = Math.ceil(w / ART_PX);
+  const ch = Math.ceil(h / ART_PX);
+  if (blitCv.width !== cw || blitCv.height !== ch) {
+    blitCv.width = cw;
+    blitCv.height = ch;
+  }
+  const c = blitCv.getContext("2d");
+  if (!c) return;
+  c.setTransform(1, 0, 0, 1, 0, 0);
+  c.clearRect(0, 0, cw, ch);
+  c.imageSmoothingEnabled = false;
+  c.translate(cw / 2, ch / 2);
+  c.scale(1 / ART_PX, 1 / ART_PX);
+  draw(c);
+
+  ctx.save();
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(blitCv, -w / 2, -h / 2, w, h);
   ctx.restore();
 }
 
 let groundPat: CanvasPattern | null = null;
 
-/** 地面：错缝青砖，烘一次当 pattern 用，比每帧画几十条网格线便宜也耐看 */
+/** 地面：错缝青砖。像素风下按「艺术像素」为最小单位烘：一格砖 = 24 艺术像素（48 逻辑像素） */
 function groundPattern(ctx: CanvasRenderingContext2D): CanvasPattern | null {
   if (groundPat) return groundPat;
-  const S = 96;
+  const S = 96; // 贴图边长（艺术像素）：4×4 块砖，避免碎屑排成一眼可见的方格
+  const B = 24; // 一块砖
   const cv = document.createElement("canvas");
   cv.width = S;
   cv.height = S;
   const c = cv.getContext("2d");
   if (!c) return null;
+  c.imageSmoothingEnabled = false;
   c.fillStyle = "#1a232a";
   c.fillRect(0, 0, S, S);
-  // 砖面：上排两块、下排两块错半块，色差只留一点点
-  type Slab = [number, number, number, number, number];
-  const slabs: Slab[] = [
-    [0, 0, 48, 48, 0.012],
-    [48, 0, 48, 48, -0.01],
-    [24, 48, 48, 48, -0.014],
-    [72, 48, 48, 48, 0.01],
-    [0, 48, 24, 48, 0.01],
-    [96, 48, 24, 48, 0.01],
-  ];
-  for (const [x, y, w, h, tint] of slabs) {
-    c.fillStyle = tint > 0 ? `rgba(255,255,255,${tint})` : `rgba(0,0,0,${-tint})`;
-    c.fillRect(x, y, w, h);
-    // 砖棱：左上压一条亮边、右下压一条暗边，铺开才有石头的厚度
-    c.strokeStyle = "rgba(226,240,232,0.05)";
-    c.lineWidth = 1;
-    c.beginPath();
-    c.moveTo(x + 0.5, y + h - 0.5);
-    c.lineTo(x + 0.5, y + 0.5);
-    c.lineTo(x + w - 0.5, y + 0.5);
-    c.stroke();
-    c.strokeStyle = "rgba(0,0,0,0.16)";
-    c.beginPath();
-    c.moveTo(x + 0.5, y + h - 0.5);
-    c.lineTo(x + w - 0.5, y + h - 0.5);
-    c.lineTo(x + w - 0.5, y + 0.5);
-    c.stroke();
-  }
-  // 砖缝
-  c.strokeStyle = "rgba(8,12,14,0.5)";
-  c.lineWidth = 2;
-  c.beginPath();
-  c.moveTo(0, 48);
-  c.lineTo(S, 48);
-  c.moveTo(0, 0);
-  c.lineTo(S, 0);
-  c.moveTo(0, 96);
-  c.lineTo(S, 96);
-  c.moveTo(0, 0);
-  c.lineTo(0, 48);
-  c.moveTo(48, 0);
-  c.lineTo(48, 48);
-  c.moveTo(24, 48);
-  c.lineTo(24, 96);
-  c.moveTo(72, 48);
-  c.lineTo(72, 96);
-  c.stroke();
-  // 碎屑
+
   let seed = 20261129;
   const rnd = () => {
     seed = (seed * 1103515245 + 12345) & 0x7fffffff;
     return seed / 0x7fffffff;
   };
-  for (let k = 0; k < 40; k++) {
-    c.fillStyle = `rgba(170,200,186,${(0.03 + rnd() * 0.04).toFixed(3)})`;
+
+  // 错缝铺砖：逐行错半块，每块砖自己一点色差，砖棱左上一线亮、右下一线暗（各 1 艺术像素）
+  for (let r = 0; r < 4; r++) {
+    const y = r * B;
+    const shift = r % 2 === 0 ? 0 : -B / 2;
+    for (let i = -1; i < 5; i++) {
+      const x = shift + i * B;
+      const tint = (rnd() - 0.5) * 0.045;
+      c.fillStyle = tint > 0 ? `rgba(255,255,255,${tint.toFixed(3)})` : `rgba(0,0,0,${(-tint).toFixed(3)})`;
+      c.fillRect(x, y, B, B);
+      c.fillStyle = "rgba(226,240,232,0.075)";
+      c.fillRect(x, y, B, 1);
+      c.fillRect(x, y, 1, B);
+      c.fillStyle = "rgba(0,0,0,0.22)";
+      c.fillRect(x, y + B - 1, B, 1);
+      c.fillRect(x + B - 1, y, 1, B);
+    }
+  }
+  // 碎屑：散在整个 4×4 贴图里，重复周期拉长后就不显眼
+  for (let k = 0; k < 64; k++) {
+    c.fillStyle = `rgba(170,200,186,${(0.05 + rnd() * 0.07).toFixed(3)})`;
     c.fillRect(Math.floor(rnd() * S), Math.floor(rnd() * S), 1, 1);
   }
   groundPat = ctx.createPattern(cv, "repeat");
+  // 贴图一格 = 1 艺术像素：把 pattern 放到「逻辑像素 → 艺术像素」的比例上
+  const dm = typeof DOMMatrix !== "undefined" ? new DOMMatrix([ART_PX, 0, 0, ART_PX, 0, 0]) : null;
+  if (groundPat && dm && groundPat.setTransform) groundPat.setTransform(dm);
   return groundPat;
 }
 
@@ -947,6 +974,36 @@ function enemyPalette(e: EnemyEntity): { body: string; dark: string } {
 /** 敌身贴图缓存：同一种妖形状是固定的，每帧重复走几十条路径纯属浪费填充率 */
 const enemySprites = new Map<string, { img: HTMLCanvasElement; half: number }>();
 
+/**
+ * 像素风描边：把贴图当遮罩，压成纯黑剪影后按 8 向各偏 1 艺术像素铺一遍，
+ * 再把原图盖回去。烘焙期一次性开销，运行时零成本；浏览器不支持 filter 就原样返回。
+ */
+function outlineSprite(src: HTMLCanvasElement): HTMLCanvasElement {
+  const sil = document.createElement("canvas");
+  sil.width = src.width;
+  sil.height = src.height;
+  const sc = sil.getContext("2d");
+  if (!sc) return src;
+  sc.filter = "brightness(0)";
+  if (sc.filter !== "brightness(0)") return src; // 老浏览器：宁可不描边，也别画成彩色重影
+  sc.drawImage(src, 0, 0);
+  sc.filter = "none";
+
+  const out = document.createElement("canvas");
+  out.width = src.width;
+  out.height = src.height;
+  const oc = out.getContext("2d");
+  if (!oc) return src;
+  oc.imageSmoothingEnabled = false;
+  const offs = [
+    [-1, 0], [1, 0], [0, -1], [0, 1],
+    [-1, -1], [1, -1], [-1, 1], [1, 1],
+  ];
+  for (const [dx, dy] of offs) oc.drawImage(sil, dx, dy);
+  oc.drawImage(src, 0, 0);
+  return out;
+}
+
 function enemySprite(e: EnemyEntity): { img: HTMLCanvasElement; half: number } | null {
   const key = `${e.def.id}|${Math.round(e.r * 2)}`;
   const hit = enemySprites.get(key);
@@ -955,16 +1012,15 @@ function enemySprite(e: EnemyEntity): { img: HTMLCanvasElement; half: number } |
   // 鬼火星光晕本就大一圈，单给它更宽的边
   const reach = e.def.id === "ghost_fire" ? 2.3 : 1.75;
   const half = Math.ceil(e.r * 1.18 * reach) + 8;
-  const S = 1.5; // 烘焙倍率：比屏幕尺寸密一点就够，太大反而拖慢缩放采样
+  // 像素风：贴图按「艺术像素」为最小单位烘，一格就一格，放大时不会糊成灰边
+  const S = 1 / ART_PX;
   const cv = document.createElement("canvas");
-  cv.width = half * 2 * S;
-  cv.height = half * 2 * S;
+  cv.width = Math.max(8, Math.round(half * 2 * S));
+  cv.height = Math.max(8, Math.round(half * 2 * S));
   const c = cv.getContext("2d");
   if (!c) return null;
+  c.imageSmoothingEnabled = false;
   c.scale(S, S);
-  // 先带一圈冷色柔光画一遍轮廓，再压上本体：暗底上妖物才「立」得起来
-  c.shadowColor = "rgba(150,215,196,0.62)";
-  c.shadowBlur = 10;
   const fake = {
     ...e,
     x: half,
@@ -977,9 +1033,7 @@ function enemySprite(e: EnemyEntity): { img: HTMLCanvasElement; half: number } |
     dotDps: 0,
   } as EnemyEntity;
   drawEnemyBody(c, fake, 0);
-  c.shadowBlur = 0;
-  drawEnemyBody(c, fake, 0);
-  const rec = { img: cv, half };
+  const rec = { img: outlineSprite(cv), half };
   enemySprites.set(key, rec);
   return rec;
 }
@@ -1360,60 +1414,43 @@ function drawSlashes(ctx: CanvasRenderingContext2D, w: World): void {
     const tierScale = 1 + (tier - 1) * 0.16;
     const runes = tier - 2;
 
-    // 光束（落日弓）：不画弯，四层叠加出「中间白、边缘淡」的观感
+    // 光束（落日弓）：像素风不吃「加法发光」，改成「暗边 + 实心光柱 + 1 像素白芯」
     if (s.beamWidth) {
       const bw = s.beamWidth * 0.52 * (0.94 + 0.06 * k);
-      const ang = Math.atan2(s.y2 - s.y1, s.x2 - s.x1);
       ctx.save();
       ctx.lineCap = "butt";
-      ctx.globalCompositeOperation = "lighter";
       ctx.strokeStyle = stroke;
-
-      for (const [w, a] of [
-        [1.0, 0.2],
-        [0.5, 0.3],
-      ] as const) {
-        ctx.globalAlpha = a * k;
-        ctx.lineWidth = bw * w;
-        ctx.beginPath();
-        ctx.moveTo(s.x1, s.y1);
-        ctx.lineTo(s.x2, s.y2);
-        ctx.stroke();
-      }
 
       ctx.globalAlpha = 0.55 * k;
+      ctx.strokeStyle = "rgba(8,11,13,0.75)";
+      ctx.lineWidth = bw * 1.12;
+      ctx.beginPath();
+      ctx.moveTo(s.x1, s.y1);
+      ctx.lineTo(s.x2, s.y2);
+      ctx.stroke();
+
       ctx.strokeStyle = stroke;
-      ctx.lineWidth = bw * 0.26;
+      ctx.globalAlpha = 0.4 * k;
+      ctx.lineWidth = bw;
       ctx.beginPath();
       ctx.moveTo(s.x1, s.y1);
       ctx.lineTo(s.x2, s.y2);
       ctx.stroke();
 
-      ctx.globalAlpha = 0.6 * k;
+      ctx.globalAlpha = k;
+      ctx.lineWidth = bw * 0.5;
+      ctx.beginPath();
+      ctx.moveTo(s.x1, s.y1);
+      ctx.lineTo(s.x2, s.y2);
+      ctx.stroke();
+
       ctx.strokeStyle = "#fffdf2";
-      ctx.lineWidth = Math.max(1.5, bw * 0.06);
+      ctx.globalAlpha = 0.75 * k;
+      ctx.lineWidth = ART_PX;
       ctx.beginPath();
       ctx.moveTo(s.x1, s.y1);
       ctx.lineTo(s.x2, s.y2);
       ctx.stroke();
-
-      // 起点光团 + 末端爆点（不遮怪，只描边）
-      for (const [x, y, r, a] of [
-        [s.x1, s.y1, bw * 0.22, 0.55],
-        [s.x2, s.y2, bw * 0.26, 0.75],
-      ] as const) {
-        ctx.globalAlpha = a * k;
-        ctx.fillStyle = "#fffdf2";
-        ctx.beginPath();
-        ctx.arc(x, y, r, 0, TAU);
-        ctx.fill();
-        ctx.globalAlpha = 0.35 * k;
-        ctx.strokeStyle = stroke;
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.arc(x, y, r * 1.7, 0, TAU);
-        ctx.stroke();
-      }
       ctx.restore();
       continue;
     }
@@ -1433,21 +1470,29 @@ function drawSlashes(ctx: CanvasRenderingContext2D, w: World): void {
       ctx.closePath();
       ctx.fill();
 
+      ctx.save();
       ctx.globalAlpha = k;
       ctx.strokeStyle = stroke;
-      // 辉光用「一条宽淡线垫底」代替 shadowBlur：手机上 shadowBlur 每道要重绘一遍模糊层
-      if (!lowFx) {
-        ctx.globalAlpha = 0.2 * k;
-        ctx.strokeStyle = s.crit ? "#ffd76a" : stroke;
-        ctx.lineWidth = (9 + 15 * k) * (s.weight ?? 1) * tierScale;
-        ctx.beginPath();
-        ctx.arc(s.x1, s.y1, rad * (0.9 + 0.1 * k), a1, a2);
-        ctx.stroke();
-        ctx.globalAlpha = k;
-        ctx.strokeStyle = stroke;
-      }
+      // 像素风：把「宽淡线辉光」换成「更宽一档的暗边」，斩光才有硬边
+      ctx.lineCap = "butt";
+      ctx.strokeStyle = "rgba(8,11,13,0.8)";
+      ctx.globalAlpha = 0.7 * k;
+      ctx.lineWidth = (3 + 6 * k) * (s.weight ?? 1) * tierScale + ART_PX * 2;
+      ctx.beginPath();
+      ctx.arc(s.x1, s.y1, rad * (0.9 + 0.1 * k), a1, a2);
+      ctx.stroke();
+
+      ctx.globalAlpha = k;
+      ctx.strokeStyle = stroke;
       ctx.lineWidth = (3 + 6 * k) * (s.weight ?? 1) * tierScale;
-      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.arc(s.x1, s.y1, rad * (0.9 + 0.1 * k), a1, a2);
+      ctx.stroke();
+
+      // 弧心一道极细的亮芯，读起来像「挥过去的刃」
+      ctx.strokeStyle = "#fffdf2";
+      ctx.globalAlpha = 0.55 * k;
+      ctx.lineWidth = ART_PX * 0.5;
       ctx.beginPath();
       ctx.arc(s.x1, s.y1, rad * (0.9 + 0.1 * k), a1, a2);
       ctx.stroke();
@@ -1491,21 +1536,27 @@ function drawSlashes(ctx: CanvasRenderingContext2D, w: World): void {
     ctx.save();
     ctx.globalAlpha = k;
     ctx.strokeStyle = stroke;
-    // 五行色带一层辉光，让不同法宝的斩光在混战里也能分开（低画质时省掉）
-    if (!lowFx) {
-      ctx.globalAlpha = 0.18 * k;
-      ctx.strokeStyle = s.crit ? "#ffd76a" : stroke;
-      ctx.lineWidth = (7 + 14 * k) * (s.weight ?? 1) * tierScale;
-      ctx.lineCap = "round";
-      ctx.beginPath();
-      ctx.moveTo(s.x1, s.y1);
-      ctx.quadraticCurveTo(cx, cy, s.x2, s.y2);
-      ctx.stroke();
-      ctx.globalAlpha = k;
-      ctx.strokeStyle = stroke;
-    }
+    // 像素风：暗边垫底代替辉光，五行色依然分得开
+    ctx.lineCap = "butt";
+    ctx.strokeStyle = "rgba(8,11,13,0.8)";
+    ctx.globalAlpha = 0.7 * k;
+    ctx.lineWidth = (2 + 5 * k) * (s.weight ?? 1) * tierScale + ART_PX * 2;
+    ctx.beginPath();
+    ctx.moveTo(s.x1, s.y1);
+    ctx.quadraticCurveTo(cx, cy, s.x2, s.y2);
+    ctx.stroke();
+
+    ctx.globalAlpha = k;
+    ctx.strokeStyle = stroke;
     ctx.lineWidth = (2 + 5 * k) * (s.weight ?? 1) * tierScale;
-    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(s.x1, s.y1);
+    ctx.quadraticCurveTo(cx, cy, s.x2, s.y2);
+    ctx.stroke();
+
+    ctx.strokeStyle = "#fffdf2";
+    ctx.globalAlpha = 0.5 * k;
+    ctx.lineWidth = ART_PX * 0.5;
     ctx.beginPath();
     ctx.moveTo(s.x1, s.y1);
     ctx.quadraticCurveTo(cx, cy, s.x2, s.y2);
@@ -1808,14 +1859,8 @@ function drawPlayer(
   ctx.globalAlpha = blink;
   ctx.translate(p.x, p.y + bob);
 
-  // 主体光晕，让玩家在暗场里先被看见
-  const halo = ctx.createRadialGradient(0, 0, 4, 0, 0, 34);
-  halo.addColorStop(0, "rgba(216,176,115,0.13)");
-  halo.addColorStop(1, "rgba(216,176,115,0)");
-  ctx.fillStyle = halo;
-  ctx.beginPath();
-  ctx.arc(0, 0, 34, 0, TAU);
-  ctx.fill();
+  // 主体光晕：像素风不用径向渐变（糊成一片），靠亮色本体 + 地面阴影把自己托出来
+
 
   // 护体（太极纹）：盾越厚圈越亮
   const shield = p.shield ?? 0;
@@ -1829,10 +1874,10 @@ function drawPlayer(
   }
 
   // 阴影
-  ctx.globalAlpha = blink * 0.35;
+  ctx.globalAlpha = blink * 0.24;
   ctx.fillStyle = "#000";
   ctx.beginPath();
-  ctx.ellipse(0, 18, 20, 8, 0, 0, TAU);
+  ctx.ellipse(0, 16, 16, 6, 0, 0, TAU);
   ctx.fill();
   ctx.globalAlpha = blink;
 
@@ -1844,15 +1889,20 @@ function drawPlayer(
   if (p.hurt > 0) {
     ctx.fillStyle = bodyCol;
   } else {
-    const g = ctx.createRadialGradient(-7, -8, 2, 2, 4, 26);
-    g.addColorStop(0, isQing ? "#f2fdff" : "#f6dcae");
-    g.addColorStop(0.55, bodyCol);
-    g.addColorStop(1, isQing ? "#7fa8bc" : C.potatoDark);
-    ctx.fillStyle = g;
+    // 像素风：渐变换成「两档实色」——整颗底色 + 左上受光块（色阶跳变本身就是像素质感）
+    ctx.fillStyle = isQing ? "#a8c8d8" : C.potatoDark;
   }
   ctx.beginPath();
   ctx.ellipse(0, 0, 19, 17, 0, 0, TAU);
   ctx.fill();
+
+  // 受光面：左上压一块更亮的实色，代替渐变里的第一档
+  if (p.hurt <= 0) {
+    ctx.fillStyle = isQing ? "#e8f6ff" : "#f2d5a2";
+    ctx.beginPath();
+    ctx.ellipse(-2, -3, 16, 13.5, 0, 0, TAU);
+    ctx.fill();
+  }
 
   // 底部暗面
   ctx.fillStyle = p.hurt > 0 ? "#e06a55" : isQing ? "#8fb4c8" : C.potatoDark;
@@ -1862,9 +1912,9 @@ function drawPlayer(
   ctx.fill();
   ctx.globalAlpha = blink;
 
-  // 轮廓：暗底上钉一圈更深的边，主体才不糊进地面
-  ctx.strokeStyle = "rgba(18,16,14,0.5)";
-  ctx.lineWidth = 1.4;
+  // 轮廓：暗底上钉一圈更深的边，主体才不糊进地面（像素风下按 1 艺术像素起算）
+  ctx.strokeStyle = "rgba(14,12,11,0.85)";
+  ctx.lineWidth = ART_PX;
   ctx.beginPath();
   ctx.ellipse(0, 0, 19, 17, 0, 0, TAU);
   ctx.stroke();

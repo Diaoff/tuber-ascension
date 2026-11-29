@@ -1,6 +1,7 @@
 import { CHARACTERS, DIFFICULTIES, charUnlockCost, isCharUnlocked, weaponById } from "../config";
 import { TALENTS, talentCost, talentLevel } from "../game/meta";
 import { CODEX_TABS, codexTotal, seenCount } from "../game/codex";
+import { pixelBlit } from "./draw";
 import type { CharacterDef } from "../config";
 import type { World } from "../game/world";
 
@@ -341,6 +342,16 @@ function drawAvatar(
 ): void {
   ctx.save();
   ctx.translate(cx, cy);
+  // 头像跟着战斗层走像素风：先把矢量画进 1/2 草稿再最近邻贴回来
+  pixelBlit(ctx, 150, 170, (c) => drawAvatarShapes(c, id, time));
+  ctx.restore();
+}
+
+function drawAvatarShapes(
+  ctx: CanvasRenderingContext2D,
+  id: string,
+  time: number,
+): void {
 
   if (id === "qingshuang") {
     // 青霜：青白身影 + 一道横剑
