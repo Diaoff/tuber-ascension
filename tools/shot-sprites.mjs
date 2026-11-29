@@ -1,4 +1,4 @@
-﻿import playwright from "playwright";
+import playwright from "playwright";
 const { chromium } = playwright;
 const b = await chromium.launch();
 const p = await b.newPage({ viewport: { width: 1360, height: 1000 }, deviceScaleFactor: 2 });
@@ -8,7 +8,7 @@ await p.waitForTimeout(1200);
 const data = await p.evaluate(async () => {
   const M = await import("/src/render/pixels.ts");
   const K = 6;
-  const cols = 6, cell = 190;
+  const cols = 6, cell = 216;
   const rows = Math.ceil(12 / cols) + Math.ceil(15 / cols) + 2;
   const cv = document.createElement("canvas");
   cv.width = cols * cell; cv.height = rows * cell;
@@ -21,7 +21,7 @@ const data = await p.evaluate(async () => {
     const x = (i % cols) * cell + cell / 2, y = Math.floor(i / cols) * cell + cell / 2;
     const img = M.bakeArt(art, { scale: K, tint });
     c.drawImage(img, x - img.width / 2, y - img.height / 2 + 10);
-    c.fillStyle = "#9d9483"; c.fillText(label, x, y + cell / 2 - 14);
+    c.fillStyle = "#9d9483"; c.fillText(label, x, y + cell / 2 - 4);
     i++;
   };
   for (const [k, v] of Object.entries(M.ENEMY_ART)) draw(v, k, null);
@@ -33,7 +33,7 @@ const data = await p.evaluate(async () => {
     const m = M.champMark(id);
     const mi = M.bakeArt(m.art, { scale: 6 });
     c.drawImage(mi, x + 26, y - 96);
-    c.fillStyle = "#9d9483"; c.fillText(id, x, y + cell / 2 - 14);
+    c.fillStyle = "#9d9483"; c.fillText(id, x, y + cell / 2 - 4);
     i++;
   }
   return cv.toDataURL().slice("data:image/png;base64,".length);

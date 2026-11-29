@@ -1003,7 +1003,9 @@ function enemySprite(e: EnemyEntity): { img: HTMLCanvasElement; half: number } |
   if (!art) return null;
   // 整数缩放：1 源像素 = 整数个艺术像素，绝不出现 1.25 这种半格
   const zoom = e.r >= 21 ? 3 : 2;
-  const half = 16 * zoom;
+  // half 必须按素材真实宽度算：素材网格从 16 放大到 32 后，写死 16*zoom 会让贴图偏移半截
+  const w = Math.max(...art.rows.map((r) => r.length));
+  const half = (w * zoom) / 2;
   const key = `${e.def.id}|${zoom}`;
   const hit = enemySprites.get(key);
   if (hit) return hit;
