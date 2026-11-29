@@ -2,6 +2,15 @@ import { TAU, easeOut } from "../core/util";
 import type { EnemyEntity } from "../types";
 import { VIEW_H, VIEW_W, WORLD_H, WORLD_W } from "../game/world";
 import type { World } from "../game/world";
+import {
+  ENEMY_ART,
+  bakeArt,
+  champBody,
+  champHead,
+  champMark,
+  drawArt,
+  weaponArtFor,
+} from "./pixels";
 
 const FONT = '"PingFang SC","Noto Sans SC","Hiragino Sans GB",sans-serif';
 
@@ -974,66 +983,17 @@ function enemyPalette(e: EnemyEntity): { body: string; dark: string } {
 /** 敌身贴图缓存：同一种妖形状是固定的，每帧重复走几十条路径纯属浪费填充率 */
 const enemySprites = new Map<string, { img: HTMLCanvasElement; half: number }>();
 
-/**
- * 像素风描边：把贴图当遮罩，压成纯黑剪影后按 8 向各偏 1 艺术像素铺一遍，
- * 再把原图盖回去。烘焙期一次性开销，运行时零成本；浏览器不支持 filter 就原样返回。
- */
-function outlineSprite(src: HTMLCanvasElement): HTMLCanvasElement {
-  const sil = document.createElement("canvas");
-  sil.width = src.width;
-  sil.height = src.height;
-  const sc = sil.getContext("2d");
-  if (!sc) return src;
-  sc.filter = "brightness(0)";
-  if (sc.filter !== "brightness(0)") return src; // 老浏览器：宁可不描边，也别画成彩色重影
-  sc.drawImage(src, 0, 0);
-  sc.filter = "none";
-
-  const out = document.createElement("canvas");
-  out.width = src.width;
-  out.height = src.height;
-  const oc = out.getContext("2d");
-  if (!oc) return src;
-  oc.imageSmoothingEnabled = false;
-  const offs = [
-    [-1, 0], [1, 0], [0, -1], [0, 1],
-    [-1, -1], [1, -1], [-1, 1], [1, 1],
-  ];
-  for (const [dx, dy] of offs) oc.drawImage(sil, dx, dy);
-  oc.drawImage(src, 0, 0);
-  return out;
-}
-
 function enemySprite(e: EnemyEntity): { img: HTMLCanvasElement; half: number } | null {
-  const key = `${e.def.id}|${Math.round(e.r * 2)}`;
+  const art = ENEMY_ART[e.def.id];
+  if (!art) return null;
+  // 整数缩放：1 源像素 = 整数个艺术像素，绝不出现 1.25 这种半格
+  const zoom = e.r >= 21 ? 3 : 2;
+  const half = 16 * zoom;
+  const key = `${e.def.id}|${zoom}`;
   const hit = enemySprites.get(key);
   if (hit) return hit;
-  // 贴图覆盖半个边长：妖身最宽的触须约 1.7r，再留一圈余量
-  // 鬼火星光晕本就大一圈，单给它更宽的边
-  const reach = e.def.id === "ghost_fire" ? 2.3 : 1.75;
-  const half = Math.ceil(e.r * 1.18 * reach) + 8;
-  // 像素风：贴图按「艺术像素」为最小单位烘，一格就一格，放大时不会糊成灰边
-  const S = 1 / ART_PX;
-  const cv = document.createElement("canvas");
-  cv.width = Math.max(8, Math.round(half * 2 * S));
-  cv.height = Math.max(8, Math.round(half * 2 * S));
-  const c = cv.getContext("2d");
-  if (!c) return null;
-  c.imageSmoothingEnabled = false;
-  c.scale(S, S);
-  const fake = {
-    ...e,
-    x: half,
-    y: half,
-    flash: 0,
-    wobble: 0,
-    spawnT: 1,
-    windup: 0,
-    stunT: 0,
-    dotDps: 0,
-  } as EnemyEntity;
-  drawEnemyBody(c, fake, 0);
-  const rec = { img: outlineSprite(cv), half };
+  const img = bakeArt(art, { scale: zoom });
+  const rec = { img, half };
   enemySprites.set(key, rec);
   return rec;
 }
@@ -1099,7 +1059,6 @@ function drawEnemy(
     ctx.restore();
   }
 }
-
 /** 状态层：定身 / 真伤 / 预警，每只妖都要实时动的部分，不进贴图 */
 function drawEnemyStatus(
   ctx: CanvasRenderingContext2D,
@@ -1618,8 +1577,8 @@ function drawHeldWeapons(ctx: CanvasRenderingContext2D, w: World, time: number):
     const side = i < half ? -1 : 1;
     const row = i < half ? i : i - half;
     const rows = n === 1 ? 1 : Math.max(1, n - half);
-    const hx = side * 42;
-    const hy = -((rows - 1) * 14) + row * 28 + 6;
+    const hx = side * 64;
+    const hy = -((rows - 1) * 20) + row * 40 + 10;
     const restA = side < 0 ? -Math.PI / 2 : Math.PI / 2;
 
     ctx.save();
@@ -1648,7 +1607,7 @@ function drawHeldWeapons(ctx: CanvasRenderingContext2D, w: World, time: number):
   }
 }
 
-/** 单件法宝剪影：手柄在原点，刃/头朝 -y */
+/** 单件法宝：贴图化，手柄在原点、器物朝 -y；等级只染色，形状不换 */
 function drawWeaponShape(
   ctx: CanvasRenderingContext2D,
   cls: string,
@@ -1656,191 +1615,14 @@ function drawWeaponShape(
   tier: number,
   tilt: number,
 ): void {
-  const tint = tierTint(tier);
-  const len = 12 + tier * 1.2;
+  const art = weaponArtFor(id, cls);
+  // 只有金属类随等级换刃色；桃木剑/竹叶剑是草木身，旗铃琴镜都有本色布面，一律不染
+  const metal = (cls === "sword" || cls === "blade") && art.id !== "w:bamboo";
+  const tint = metal ? { b: tierTint(tier), l: "#ffffff", d: "#4a4a52" } : null;
   ctx.save();
   ctx.rotate(tilt);
-
-  const handle = () => {
-    ctx.strokeStyle = "#7a5230";
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(0, 7);
-    ctx.lineTo(0, -2);
-    ctx.stroke();
-    ctx.fillStyle = "#c9a24a";
-    ctx.fillRect(-2.6, 4, 5.2, 2.2);
-  };
-
-  if (cls === "sword") {
-    handle();
-    ctx.fillStyle = tint;
-    ctx.globalAlpha = id === "taixu_sword" ? 0.72 : 1;
-    ctx.beginPath();
-    ctx.moveTo(0, -4);
-    ctx.lineTo(2.4, -6);
-    ctx.lineTo(1.5, -len - 8);
-    ctx.lineTo(0, -len - 12);
-    ctx.lineTo(-1.5, -len - 8);
-    ctx.lineTo(-2.4, -6);
-    ctx.closePath();
-    ctx.fill();
-    ctx.globalAlpha = 1;
-    ctx.strokeStyle = "rgba(255,255,255,0.55)";
-    ctx.lineWidth = 0.9;
-    ctx.beginPath();
-    ctx.moveTo(0, -8);
-    ctx.lineTo(0, -len - 6);
-    ctx.stroke();
-  } else if (cls === "blade") {
-    handle();
-    ctx.fillStyle = tint;
-    if (id === "stone_lock") {
-      ctx.beginPath();
-      ctx.arc(0, -len - 2, 7.5, 0, TAU);
-      ctx.fill();
-      ctx.fillStyle = "rgba(0,0,0,0.25)";
-      ctx.beginPath();
-      ctx.arc(-2, -len - 4, 2.2, 0, TAU);
-      ctx.fill();
-    } else if (id === "vajra_fist") {
-      ctx.beginPath();
-      ctx.roundRect(-4, -len - 6, 8, 10, 3);
-      ctx.fill();
-    } else {
-      ctx.beginPath();
-      ctx.moveTo(-2.6, -4);
-      ctx.lineTo(2.6, -4);
-      ctx.lineTo(3.6, -len - 4);
-      ctx.lineTo(-3.6, -len - 4);
-      ctx.closePath();
-      ctx.fill();
-      ctx.strokeStyle = "rgba(0,0,0,0.3)";
-      ctx.lineWidth = 1;
-      ctx.stroke();
-    }
-  } else if (cls === "talisman") {
-    ctx.fillStyle = "#e8d8a4";
-    ctx.fillRect(-3.6, -len - 10, 7.2, len + 4);
-    ctx.strokeStyle = tint;
-    ctx.lineWidth = 1.4;
-    for (let k = 0; k < 3; k++) {
-      ctx.beginPath();
-      ctx.moveTo(-1.6, -len - 6 + k * 5);
-      ctx.lineTo(1.6, -len - 6 + k * 5);
-      ctx.stroke();
-    }
-    ctx.strokeStyle = "#9a6a3a";
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(0, -4);
-    ctx.lineTo(0, 3);
-    ctx.stroke();
-  } else if (cls === "sound") {
-    ctx.strokeStyle = "#7a5230";
-    ctx.lineWidth = 2.4;
-    ctx.beginPath();
-    ctx.arc(0, -len + 4, 6, Math.PI * 0.9, Math.PI * 2.1);
-    ctx.stroke();
-    ctx.fillStyle = tint;
-    if (id === "jiaowei_qin") {
-      ctx.beginPath();
-      ctx.moveTo(-7, -4);
-      ctx.quadraticCurveTo(0, -12, 7, -4);
-      ctx.quadraticCurveTo(0, -7, -7, -4);
-      ctx.fill();
-    } else {
-      ctx.beginPath();
-      ctx.arc(0, -len + 4, 6.2, 0, TAU);
-      ctx.fill();
-      ctx.fillStyle = "rgba(0,0,0,0.28)";
-      ctx.beginPath();
-      ctx.arc(0, -len + 4, 2.4, 0, TAU);
-      ctx.fill();
-    }
-  } else if (cls === "array") {
-    // 旗：杆 + 布。招魂幡的布是幽紫，万魂幡双旗
-    ctx.strokeStyle = "#6b4a2a";
-    ctx.lineWidth = 2.6;
-    ctx.beginPath();
-    ctx.moveTo(0, 8);
-    ctx.lineTo(0, -len - 10);
-    ctx.stroke();
-    const sx = Math.sin(0) * 0.0 + 7;
-    const col = id === "soul_banner" ? "#a98cff" : id === "ten_thousand_souls" ? "#8f7ae6" : tint;
-    ctx.fillStyle = col;
-    ctx.beginPath();
-    ctx.moveTo(0, -len - 10);
-    ctx.lineTo(sx, -len - 6);
-    ctx.lineTo(sx + 1, -len + 2);
-    ctx.lineTo(0, -len - 2);
-    ctx.closePath();
-    ctx.fill();
-    if (id === "ten_thousand_souls") {
-      ctx.beginPath();
-      ctx.moveTo(0, -len - 2);
-      ctx.lineTo(sx - 1, -len + 1);
-      ctx.lineTo(sx, -len + 9);
-      ctx.lineTo(0, -len + 5);
-      ctx.closePath();
-      ctx.fill();
-    }
-  } else if (cls === "ranged") {
-    ctx.strokeStyle = tint;
-    ctx.lineWidth = 2.4;
-    ctx.beginPath();
-    ctx.arc(3, -len, 12, Math.PI * 0.62, Math.PI * 1.38);
-    ctx.stroke();
-    ctx.strokeStyle = "rgba(255,255,255,0.5)";
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(-4, -len - 6);
-    ctx.lineTo(-4, -len + 6);
-    ctx.stroke();
-  } else {
-    // 奇门：照妖镜 / 紫金葫芦
-    if (id === "demon_gourd") {
-      ctx.fillStyle = tint;
-      ctx.beginPath();
-      ctx.arc(0, -8, 5, 0, TAU);
-      ctx.fill();
-      ctx.beginPath();
-      ctx.arc(0, -17, 6.5, 0, TAU);
-      ctx.fill();
-      ctx.strokeStyle = "#6b4a2a";
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(-2, -22);
-      ctx.lineTo(0, -26);
-      ctx.stroke();
-    } else {
-      ctx.fillStyle = "rgba(210,235,255,0.85)";
-      ctx.beginPath();
-      ctx.arc(0, -len + 2, 7.4, 0, TAU);
-      ctx.fill();
-      ctx.strokeStyle = tint;
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(0, -len + 2, 7.4, 0, TAU);
-      ctx.stroke();
-      ctx.strokeStyle = "rgba(255,255,255,0.6)";
-      ctx.lineWidth = 1.2;
-      ctx.beginPath();
-      ctx.moveTo(-3, -len - 1);
-      ctx.lineTo(3, -len + 5);
-      ctx.stroke();
-    }
-  }
-
-  // 阶位微光，让高阶法宝在暗场里能看出差别
-  if (tier >= 3) {
-    ctx.globalAlpha = 0.16 + tier * 0.03;
-    ctx.fillStyle = tint;
-    ctx.beginPath();
-    ctx.arc(0, -len / 2 - 3, 2.6, 0, TAU);
-    ctx.fill();
-    ctx.globalAlpha = 1;
-  }
+  if (id === "taixu_sword") ctx.globalAlpha = 0.78;
+  drawArt(ctx, art, 48, { tint });
   ctx.restore();
 }
 
@@ -1869,7 +1651,7 @@ function drawPlayer(
     ctx.strokeStyle = `rgba(159,224,200,${0.3 + k * 0.45})`;
     ctx.lineWidth = 1.8 + k * 2.2;
     ctx.beginPath();
-    ctx.arc(0, 0, 31, 0, TAU);
+    ctx.arc(0, 0, 44, 0, TAU);
     ctx.stroke();
   }
 
@@ -1877,113 +1659,45 @@ function drawPlayer(
   ctx.globalAlpha = blink * 0.24;
   ctx.fillStyle = "#000";
   ctx.beginPath();
-  ctx.ellipse(0, 16, 16, 6, 0, 0, TAU);
+  ctx.ellipse(0, 24, 24, 8, 0, 0, TAU);
   ctx.fill();
   ctx.globalAlpha = blink;
 
-  const isQing = w.characterId === "qingshuang";
+  const cid = w.characterId;
+  const hurt = p.hurt > 0;
 
-  // 身体
-  const bodyCol = p.hurt > 0 ? "#ff8f76" : isQing ? "#c8dce6" : C.potato;
-  // 薯身用径向渐变：左上受光、右下压暗，平面圆点才有体积
-  if (p.hurt > 0) {
-    ctx.fillStyle = bodyCol;
-  } else {
-    // 像素风：渐变换成「两档实色」——整颗底色 + 左上受光块（色阶跳变本身就是像素质感）
-    ctx.fillStyle = isQing ? "#a8c8d8" : C.potatoDark;
-  }
-  ctx.beginPath();
-  ctx.ellipse(0, 0, 19, 17, 0, 0, TAU);
-  ctx.fill();
-
-  // 受光面：左上压一块更亮的实色，代替渐变里的第一档
-  if (p.hurt <= 0) {
-    ctx.fillStyle = isQing ? "#e8f6ff" : "#f2d5a2";
-    ctx.beginPath();
-    ctx.ellipse(-2, -3, 16, 13.5, 0, 0, TAU);
-    ctx.fill();
-  }
-
-  // 底部暗面
-  ctx.fillStyle = p.hurt > 0 ? "#e06a55" : isQing ? "#8fb4c8" : C.potatoDark;
-  ctx.globalAlpha = blink * 0.55;
-  ctx.beginPath();
-  ctx.ellipse(0, 7, 16, 9, 0, 0, Math.PI);
-  ctx.fill();
-  ctx.globalAlpha = blink;
-
-  // 轮廓：暗底上钉一圈更深的边，主体才不糊进地面（像素风下按 1 艺术像素起算）
-  ctx.strokeStyle = "rgba(14,12,11,0.85)";
-  ctx.lineWidth = ART_PX;
-  ctx.beginPath();
-  ctx.ellipse(0, 0, 19, 17, 0, 0, TAU);
-  ctx.stroke();
-
-  // 高光：左上一点，跟渐变一起给圆脸加光
-  ctx.fillStyle = "rgba(255,252,240,0.38)";
-  ctx.beginPath();
-  ctx.ellipse(-6.5, -7.5, 7.5, 4.6, -0.5, 0, TAU);
-  ctx.fill();
-
-  if (isQing && w.weapons.length === 0) {
-    // 剑修背剑，代替灵薯的芽（手里拿到法宝后就让位给真法宝）
-    const sway = Math.sin(time * 2.2) * 0.05;
+  // 身形差异件（兜帽/角/虎耳）先画，本体再盖上去
+  const head = champHead(cid);
+  if (head) {
     ctx.save();
-    ctx.rotate(-0.5 + sway);
-    ctx.fillStyle = "rgba(240,252,255,0.95)";
-    ctx.beginPath();
-    ctx.moveTo(0, -40);
-    ctx.lineTo(3.6, -22);
-    ctx.lineTo(1.7, 10);
-    ctx.lineTo(-1.7, 10);
-    ctx.lineTo(-3.6, -22);
-    ctx.closePath();
-    ctx.fill();
-    ctx.fillStyle = "#c9a24a";
-    ctx.fillRect(-9, 8, 18, 3);
+    ctx.translate(0, -40);
+    drawArt(ctx, head, 80);
     ctx.restore();
-  } else {
-    // 灵芽
+  }
+
+  // 本体：一张 20×20 像素薯，和妖物同一档像素块（1 源像素 = 2×ART_PX）
+  const body = champBody(cid);
+  ctx.save();
+  if (hurt) ctx.filter = "brightness(1.6) saturate(1.4)";
+  ctx.drawImage(body, p.faceX < 0 ? 40 : -40, -40, 80, 80);
+  ctx.restore();
+
+  // 头顶标志物：灵芽/背剑/葫芦/符纸……十位道体各一件
+  if (!hurt) {
+    const m = champMark(cid);
     const sway = Math.sin(time * 2.2) * 0.12;
-    ctx.strokeStyle = C.leaf;
-    ctx.lineWidth = 2.5;
-    ctx.beginPath();
-    ctx.moveTo(0, -16);
-    ctx.quadraticCurveTo(sway * 10, -24, sway * 6, -30);
-    ctx.stroke();
-
-    ctx.fillStyle = C.leaf;
-    for (const s of [-1, 1]) {
-      ctx.beginPath();
-      ctx.ellipse(
-        s * 7 + sway * 6,
-        -27,
-        7,
-        4,
-        s * 0.5 + sway * 0.4,
-        0,
-        TAU,
-      );
-      ctx.fill();
-    }
+    ctx.save();
+    ctx.translate(sway * 6, -48);
+    drawArt(ctx, m.art, 48, { tint: { b: m.color } });
+    ctx.restore();
   }
 
-  // 眼睛（朝向移动方向）
+  // 眼睛跟着朝向：两个 1 艺术像素的黑点，位移也是整数格
   ctx.fillStyle = C.ink;
-  const ex = p.faceX * 3.2;
-  const ey = p.faceY * 2.4;
-  for (const s of [-1, 1]) {
-    ctx.beginPath();
-    ctx.arc(s * 6.5 + ex, -2 + ey, 2.6, 0, TAU);
-    ctx.fill();
-  }
-
-  // 腮红
-  ctx.fillStyle = "rgba(200,120,90,0.5)";
-  for (const s of [-1, 1]) {
-    ctx.beginPath();
-    ctx.arc(s * 11, 5, 3.4, 0, TAU);
-    ctx.fill();
+  const ex = Math.round(p.faceX * 4 / ART_PX) * ART_PX;
+  const ey = Math.round(p.faceY * 2.4 / ART_PX) * ART_PX;
+  for (const s2 of [-1, 1]) {
+    ctx.fillRect(s2 * 10 - 4 + ex, -6 + ey, ART_PX * 2, ART_PX * 2);
   }
 
   // 手里的法宝（最后画，压在身上，看起来是握着）

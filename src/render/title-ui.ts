@@ -1,7 +1,7 @@
 import { CHARACTERS, DIFFICULTIES, charUnlockCost, isCharUnlocked, weaponById } from "../config";
 import { TALENTS, talentCost, talentLevel } from "../game/meta";
 import { CODEX_TABS, codexTotal, seenCount } from "../game/codex";
-import { pixelBlit } from "./draw";
+import { champBody, champHead, champMark, drawArt } from "./pixels";
 import type { CharacterDef } from "../config";
 import type { World } from "../game/world";
 
@@ -342,71 +342,33 @@ function drawAvatar(
 ): void {
   ctx.save();
   ctx.translate(cx, cy);
-  // 头像跟着战斗层走像素风：先把矢量画进 1/2 草稿再最近邻贴回来
-  pixelBlit(ctx, 150, 170, (c) => drawAvatarShapes(c, id, time));
-  ctx.restore();
-}
+  const sway = Math.sin(time * 1.6) * 3;
 
-function drawAvatarShapes(
-  ctx: CanvasRenderingContext2D,
-  id: string,
-  time: number,
-): void {
-
-  if (id === "qingshuang") {
-    // 青霜：青白身影 + 一道横剑
-    ctx.fillStyle = "#c8dce6";
-    ctx.beginPath();
-    ctx.ellipse(0, 0, 34, 40, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = "#8fb4c8";
-    ctx.beginPath();
-    ctx.ellipse(0, 22, 30, 26, 0, 0, Math.PI * 2);
-    ctx.fill();
-    // 眼
-    ctx.fillStyle = "rgba(28,38,46,0.9)";
-    for (const sx of [-1, 1]) {
-      ctx.beginPath();
-      ctx.ellipse(sx * 12, -4, 4.2, 5.4, 0, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    // 剑
-    const sway = Math.sin(time * 1.4) * 0.05;
+  // 冠/角/兜帽/虎耳先画，本体盖上去
+  const head = champHead(id);
+  if (head) {
     ctx.save();
-    ctx.translate(30, 14);
-    ctx.rotate(0.62 + sway);
-    ctx.fillStyle = "rgba(236,250,255,0.95)";
-    ctx.beginPath();
-    ctx.moveTo(0, -70);
-    ctx.lineTo(4.6, -54);
-    ctx.lineTo(2, 20);
-    ctx.lineTo(-2, 20);
-    ctx.lineTo(-4.6, -54);
-    ctx.closePath();
-    ctx.fill();
-    ctx.fillStyle = "#c9a24a";
-    ctx.fillRect(-10, 16, 20, 4);
+    ctx.translate(0, -54);
+    drawArt(ctx, head, 108);
     ctx.restore();
-  } else {
-    // 其余八位：同一颗灵薯身，靠底色与头顶标志物区分
-    const look = CHAR_LOOK[id] ?? CHAR_LOOK.tulingzi;
-    ctx.fillStyle = look.body;
-    ctx.beginPath();
-    ctx.ellipse(0, 4, 36, 40, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = look.shade;
-    for (const [dx, dy] of [[-14, 18], [12, 22], [-2, 30]]) {
-      ctx.beginPath();
-      ctx.ellipse(dx, dy, 3.4, 2.6, 0.3, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.fillStyle = "rgba(28,24,20,0.85)";
-    for (const sx of [-1, 1]) {
-      ctx.beginPath();
-      ctx.ellipse(sx * 12, -2, 4.2, 5.4, 0, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    drawMark(ctx, look.mark, look.shade, time);
+  }
+
+  const body = champBody(id);
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(body, -54, -54, 108, 108);
+
+  // 头顶标志物，轻轻晃
+  const m = champMark(id);
+  ctx.save();
+  ctx.translate(sway, -62);
+  drawArt(ctx, m.art, 66, { tint: { b: m.color } });
+  ctx.restore();
+
+  // 眼睛左右扫，跟标题页的呼吸感对上
+  const look = Math.round(Math.sin(time * 1.2) * 1.5) * 4;
+  ctx.fillStyle = "#1d1714";
+  for (const s2 of [-1, 1]) {
+    ctx.fillRect(s2 * 13 - 6 + look, 8, 11, 11);
   }
   ctx.restore();
 }
