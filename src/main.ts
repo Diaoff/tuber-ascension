@@ -115,13 +115,20 @@ let warmFrames = 0;
 let slowFrames = 0;
 
 /** 调试/截图用：手动锁定画质档，避免自适应把截图降成低画质 */
-declare global { interface Window { __setQuality?: (low: boolean) => void } }
+declare global {
+  interface Window {
+    __setQuality?: (low: boolean) => void;
+    __qualityState?: () => { lowQ: boolean; ema: number; dpr: number };
+  }
+}
 window.__setQuality = (low: boolean) => {
   lowQ = low;
   setLowFx(low);
   dprCap = low ? 1 : 2;
   resize();
 };
+/** 只读探针：跑机时用来看自适应到底降没降档 */
+window.__qualityState = () => ({ lowQ, ema: +emaFrame.toFixed(1), dpr });
 
 function watchFrame(): void {
   const now = performance.now();
@@ -145,8 +152,10 @@ function watchFrame(): void {
     }
     return;
   }
-  // 回弹门槛压得比降档低，防止降了又升、升了又降地闪
-  if (emaFrame < 15) {
+  // 回弹门槛压得比降档低，防止降了又升、升了又降地闪。
+  // 但门槛必须高于「满帧的 16.7ms」——早前写成 15，60 帧跑满时永远不满足，
+  // 掉过一次档就永久留在低画质：地面砖纹被砍成黑底还回不来。
+  if (emaFrame < 22) {
     calmFrames += 1;
     if (calmFrames > 120) {
       lowQ = false;
@@ -154,6 +163,8 @@ function watchFrame(): void {
       dprCap = 2;
       setLowFx(false);
       resize();
+      // 刚升回来先重新热一遍：接下来 90 帧不参与降档判断，别在门槛附近来回抖
+      warmFrames = 0;
     }
   } else {
     calmFrames = 0;

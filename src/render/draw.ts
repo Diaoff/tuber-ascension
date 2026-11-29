@@ -122,6 +122,30 @@ export function pixelBlit(
 
 let groundPat: CanvasPattern | null = null;
 
+/**
+ * 暗角：烘一张贴图复用。
+ * 早前是每帧 createRadialGradient —— 既贵，又把梯度圆心绑在相机上（玩家走到地图角落时暗角跟着跑，
+ * 屏幕中心反而变亮）。现在烘成一块屏幕空间贴图，中心钉在屏幕中心，一帧只 drawImage 一次。
+ */
+let vigCv: HTMLCanvasElement | null = null;
+function vignette(ctx: CanvasRenderingContext2D): HTMLCanvasElement | null {
+  const cw = ctx.canvas.width;
+  const ch = ctx.canvas.height;
+  if (vigCv && vigCv.width === cw && vigCv.height === ch) return vigCv;
+  const cv = vigCv ?? document.createElement("canvas");
+  cv.width = cw;
+  cv.height = ch;
+  const c = cv.getContext("2d");
+  if (!c) return null;
+  const g = c.createRadialGradient(cw / 2, ch / 2, cw * 0.07, cw / 2, ch / 2, Math.hypot(cw, ch) * 0.5);
+  g.addColorStop(0, "rgba(0,0,0,0)");
+  g.addColorStop(1, "rgba(4,8,10,0.42)");
+  c.fillStyle = g;
+  c.fillRect(0, 0, cw, ch);
+  vigCv = cv;
+  return cv;
+}
+
 /** 地面：错缝青砖。像素风下按「艺术像素」为最小单位烘：一格砖 = 24 艺术像素（48 逻辑像素） */
 function groundPattern(ctx: CanvasRenderingContext2D): CanvasPattern | null {
   if (groundPat) return groundPat;
@@ -172,23 +196,14 @@ function groundPattern(ctx: CanvasRenderingContext2D): CanvasPattern | null {
 }
 
 function drawBackground(ctx: CanvasRenderingContext2D, w: World): void {
-  const cx = w.cam.x + VIEW_W / 2;
-  const cy = w.cam.y + VIEW_H / 2;
-  const pat = lowFx ? null : groundPattern(ctx);
-  if (!pat) {
-    // 低画质：满屏纹理和径向渐变都省掉，直接铺纯色
-    ctx.fillStyle = "#161d22";
-  } else {
-    ctx.fillStyle = pat;
-  }
-  ctx.fillRect(w.cam.x - 2, w.cam.y - 2, VIEW_W + 4, VIEW_H + 4);
-  if (pat) {
-    // 暗角：只压一点，石板纹理不能被吃掉
-    const g = ctx.createRadialGradient(cx, cy, 90, cx, cy, 1000);
-    g.addColorStop(0, "rgba(0,0,0,0)");
-    g.addColorStop(1, "rgba(4,8,10,0.42)");
-    ctx.fillStyle = g;
-    ctx.fillRect(w.cam.x - 2, w.cam.y - 2, VIEW_W + 4, VIEW_H + 4);
+  // 地面砖纹理是这张图的底子，任何画质档都不能省 —— 省掉就成了一块黑底，
+  // 屏幕上看起来就是"地图整片变黑"。低画质要砍的是暗角/辉光这类修饰，不是地面本身。
+  const pat = groundPattern(ctx);
+  ctx.fillStyle = pat ?? "#161d22";
+  ctx.fillRect(w.cam.x, w.cam.y, VIEW_W, VIEW_H);
+  if (pat && !lowFx) {
+    const vig = vignette(ctx);
+    if (vig) ctx.drawImage(vig, w.cam.x, w.cam.y, VIEW_W, VIEW_H);
   }
 
   // 网格跟着相机走：只画视野里能看见的那几十条（有石板纹理时就不叠网格了，两套线会打架）
