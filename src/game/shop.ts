@@ -1,5 +1,6 @@
 import { BALANCE, ITEMS, WEAPONS } from "../config";
 import type { CurseDeal, ItemDef, ShopGood, ShopState } from "../types";
+import { next } from "../core/util";
 
 /** M1 只开放这批法宝，覆盖近战/远程/范围/召唤四类。
  *  灵弓（T1 / range 350）换成了竹叶剑：前两劫只给一把长射程（火符），
@@ -84,7 +85,7 @@ function pickAny(list: any[], wave: number): any | null {
   const cap = itemTierCap(wave);
   const pool = list.filter((i) => i.tier <= cap);
   if (!pool.length) return null;
-  return pool[Math.floor(Math.random() * pool.length)];
+  return pool[Math.floor(next() * pool.length)];
 }
 
 /**
@@ -113,36 +114,36 @@ function pickGood(
   wave = 1,
 ): ShopGood | null {
   for (let attempt = 0; attempt < 14; attempt++) {
-    const r = Math.random();
+    const r = next();
     let good: ShopGood | null = null;
 
     if (noWeapon) {
       // 无序（散修）：坊市只卖丹药灵材，法宝全靠「每劫随机」
       const it = r < 0.7
-        ? PILLS[Math.floor(Math.random() * PILLS.length)]
-        : MATERIALS[Math.floor(Math.random() * MATERIALS.length)];
+        ? PILLS[Math.floor(next() * PILLS.length)]
+        : MATERIALS[Math.floor(next() * MATERIALS.length)];
       good = it ? fromItem(it.id, wave) : null;
     } else if (r < 0.55) {
-      const id = pool[Math.floor(Math.random() * pool.length)];
+      const id = pool[Math.floor(next() * pool.length)];
       good = fromWeapon(id);
       // 长射程法宝（range ≥ 250）对上是白送的：三劫之后玩家普遍 300+ 射程，
       // 而劫主只在 112px 悬停，等于站着不动就能把它点死。这里给它们一条上架门槛：
       // 抽到长射程远程时 45% 概率换成同池的短手货，让「拿到远程」不是一个必然发生的事。
       const def = WEAPONS.find((w) => w.id === id);
-      if (def && def.tags.includes("ranged") && def.range >= 250 && Math.random() < 0.45) {
+      if (def && def.tags.includes("ranged") && def.range >= 250 && next() < 0.45) {
         const shortPool = pool.filter((pid) => {
           const d = WEAPONS.find((w) => w.id === pid);
           return d && !(d.tags.includes("ranged") && d.range >= 250);
         });
         if (shortPool.length) {
-          good = fromWeapon(shortPool[Math.floor(Math.random() * shortPool.length)]);
+          good = fromWeapon(shortPool[Math.floor(next() * shortPool.length)]);
         }
       }
     } else if (r < 0.70) {
-      const it = PILLS[Math.floor(Math.random() * PILLS.length)];
+      const it = PILLS[Math.floor(next() * PILLS.length)];
       good = it ? fromItem(it.id, wave) : null;
     } else if (r < 0.82) {
-      const it = MATERIALS[Math.floor(Math.random() * MATERIALS.length)];
+      const it = MATERIALS[Math.floor(next() * MATERIALS.length)];
       good = it ? fromItem(it.id, wave) : null;
     } else if (r < 0.92 && wave >= 5) {
       // 道纹：永久机制件，从中期才进货
@@ -154,7 +155,7 @@ function pickGood(
       good = it ? fromItem(it.id, wave) : null;
     }
     if (!good) {
-      const it = PILLS[Math.floor(Math.random() * PILLS.length)];
+      const it = PILLS[Math.floor(next() * PILLS.length)];
       good = it ? fromItem(it.id, wave) : null;
     }
 
@@ -251,7 +252,7 @@ export function fillShop(
         const used3 = new Set<string>(slots.filter(Boolean).map((g) => g!.id));
         const free = cands.filter((id) => !used3.has(id));
         const id = (free.length ? free : cands)[
-          Math.floor(Math.random() * (free.length ? free.length : cands.length))
+          Math.floor(next() * (free.length ? free.length : cands.length))
         ];
         const g = fromWeapon(id);
         if (g) {
@@ -275,7 +276,7 @@ export function fillShop(
         (id) => (WEAPONS.find((x) => x.id === id)?.tier ?? 0) >= needTier,
       );
       if (pool.length) {
-        const g = fromWeapon(pool[Math.floor(Math.random() * pool.length)]);
+        const g = fromWeapon(pool[Math.floor(next() * pool.length)]);
         if (g) slots[free] = g;
       } else {
         // 没有高品阶法宝，就用高品阶道具顶上
@@ -283,7 +284,7 @@ export function fillShop(
           (i) => i.category !== "weapon" && i.tier >= needTier && i.tier <= itemTierCap(waveForTier),
         );
         if (items.length) {
-          const g = fromItem(items[Math.floor(Math.random() * items.length)].id, waveForTier);
+          const g = fromItem(items[Math.floor(next() * items.length)].id, waveForTier);
           if (g) slots[free] = g;
         }
       }
@@ -296,7 +297,7 @@ export function fillShop(
     0.2,
     0.85,
   );
-  if (opts.bossWave || Math.random() < chance) {
+  if (opts.bossWave || next() < chance) {
     injectBlackMarket(slots, locked);
   }
 
@@ -314,11 +315,11 @@ function injectBlackMarket(slots: (ShopGood | null)[], locked: boolean[]): void 
 
   const candidates = pick();
   if (!candidates.length) return;
-  const idx = candidates[Math.floor(Math.random() * candidates.length)];
+  const idx = candidates[Math.floor(next() * candidates.length)];
   const g = slots[idx];
   if (!g) return;
 
-  const curseBase = CURSE_POOL[Math.floor(Math.random() * CURSE_POOL.length)];
+  const curseBase = CURSE_POOL[Math.floor(next() * CURSE_POOL.length)];
   const value = Math.round(curseBase.base * Math.max(1, g.tier));
   const curse: CurseDeal = {
     id: curseBase.id,
@@ -339,7 +340,7 @@ function injectBlackMarket(slots: (ShopGood | null)[], locked: boolean[]): void 
 
 function pickWeaponOnly(pool: string[]): ShopGood | null {
   for (let i = 0; i < 10; i++) {
-    const id = pool[Math.floor(Math.random() * pool.length)];
+    const id = pool[Math.floor(next() * pool.length)];
     const g = fromWeapon(id);
     if (g) return g;
   }

@@ -1,4 +1,4 @@
-import { TAU } from "../core/util";
+import { getSeed, TAU } from "../core/util";
 import { CHARACTERS, DIFFICULTIES, ENEMIES, WAVES } from "../config";
 import { LAST_WAVE } from "../game/world";
 import type { World } from "../game/world";
@@ -341,7 +341,7 @@ function drawOverlay(ctx: CanvasRenderingContext2D, w: World, time: number): voi
   ctx.font = small ? `500 11px ${FONT}` : `500 15px ${FONT}`;
   ctx.fillStyle = "rgba(232,226,214,0.72)";
   ctx.fillText(
-    `${charName}　·　${diff.name}　·　第 ${w.wave} 劫　·　${fmtTime(w.elapsed)}`,
+    `${charName}　·　${diff.name}　·　第 ${w.wave} 劫　·　${fmtTime(w.elapsed)}　·　种 ${getSeed().toString(36)}`,
     cx,
     small ? 64 : 158,
   );

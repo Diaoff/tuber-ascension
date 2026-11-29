@@ -2,18 +2,14 @@
  * 无头逻辑仿真：不依赖浏览器，验证波次推进、敌人生成、伤害与存活。
  * 用法：npm run sim [kite|engage|mixed]
  */
-import { World, WORLD_W, WORLD_H, setRng } from "../.sim/world.mjs";
+import { World, WORLD_W, WORLD_H, setSeed } from "../.sim/world.mjs";
 
 // SIM_SEED=任意整数 → 固定种子，同一份数值两次跑结果一致，才谈得上对比平衡
-// 不设则沿用 Math.random（保留旧行为，便于观察随机分布）
+// 不设则沿用默认随机种子（rot.js 每次启动按时间+随机数播种）
 const SEED = process.env.SIM_SEED;
 if (SEED) {
-  let s = Number(SEED) >>> 0;
-  const next = () => {
-    s = (s * 1664525 + 1013904223) >>> 0;
-    return s / 4294967296;
-  };
-  setRng(next);
+  const s = setSeed(Number(SEED) >>> 0);
+  console.error(`固定种子 seed=${s}`);
 }
 
 // 场地中心：世界放大后不能再写死 640×360，否则 AI 一头撞向左上角

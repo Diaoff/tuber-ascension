@@ -18,7 +18,7 @@ import type { BossMove, CharacterDef, EnemyDef, InsightDef, WaveDef, WeaponDef }
 import { clamp, dist, pickWeighted, rand, randInt } from "../core/util";
 
 /** 随机源开关转出去给无头仿真用（tools/sim.mjs 按 SIM_SEED 注入种子随机） */
-export { setRng } from "../core/util";
+export { setRng, setSeed, getSeed } from "../core/util";
 import { EventBus } from "./events";
 import { availableWeapons, createShop, fillShop, shopSlotCount } from "./shop";
 import {

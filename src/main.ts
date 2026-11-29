@@ -1,5 +1,6 @@
 import { Input } from "./core/input";
 import { createLoop } from "./core/loop";
+import { setSeed } from "./core/util";
 import { setViewSize, VIEW_H, VIEW_W, World } from "./game/world";
 import { ART_PX, drawWorld, drawWorldText, setLowFx } from "./render/draw";
 import { drawHud, setHudView } from "./render/hud";
@@ -42,6 +43,11 @@ const artCanvas = document.createElement("canvas");
 const artCtx = artCanvas.getContext("2d")!;
 
 const input = new Input(canvas);
+
+// ?seed=123 → 复现同一局（种子会印在结算面板上，36 进制）；不传则每局现播
+const seedParam = Number(new URLSearchParams(location.search).get("seed"));
+if (Number.isFinite(seedParam) && seedParam > 0) setSeed(seedParam);
+
 const world = new World();
 // 调试入口：控制台可直接读 world 状态
 declare global { interface Window { __world: World } }
