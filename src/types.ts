@@ -378,6 +378,8 @@ export interface ItemDef {
   linked?: ItemLinkedRule;
   special?: ItemSpecial;
   curse?: number;
+  /** 每局限购件数（0/缺省 = 不限），如渡劫护符 1 */
+  limit?: number;
   desc: string;
 }
 

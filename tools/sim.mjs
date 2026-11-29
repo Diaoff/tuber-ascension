@@ -165,9 +165,26 @@ function shopStep(w) {
         // 阵道流（阵道 ≥ 50，即孟婆 / 诸葛）只认阵法：非阵法宝自家只有六成威力
         const isArray = g.weapon?.class === "array";
         const prof = (w.stats.engineering ?? 0) >= 50 ? (isArray ? 1 : 0.35) : (isArray ? 0.6 : 1);
+        // 装不下也换不动（满窍 + 新货不够强）的法宝不再参选：否则它永远压住配饰，
+        // 后期灵石的大额出口（渡劫护符这类）就轮不到买 —— 仿真买手与真人行为的偏差
+        const fits = w.usedSlots + (g.slots || 1) <= w.slotLimit;
+        let replaceable = false;
+        if (!fits) {
+          const weak = weakestWeapon(w);
+          replaceable = weak.idx >= 0 && d > weak.dps * 1.15;
+        }
+        if (!fits && !replaceable) continue;
         const score = (300 + (mergeable ? d * 2.2 : d) * 2) * prof;
         if (score > bestScore) { bestScore = score; best = i; bestIsWeapon = true; }
       } else {
+        // 富裕保底的大额出口（渡劫护符）：身家够就优先买，不受「每劫两件」限制——
+        // 它本来就是「钱多到没处去」时该买的东西
+        const isSink = g.id === "dujie_amulet"; // 与 balance.shop.sinkOffer.itemId 对应
+        if (isSink && w.material >= (g.price || 0) + 90) {
+          const score = 250;
+          if (score > bestScore) { bestScore = score; best = i; bestIsWeapon = false; }
+          continue;
+        }
         // 灵石先留给法宝：只有余裕时才买丹药灵材，且每劫最多两件
         if (w.material < 90 || items >= 2) continue;
         const score = 100 + (g.price || 0) / 50;

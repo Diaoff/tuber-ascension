@@ -42,6 +42,7 @@
     {"id": "taiyi_mark", "name": "太乙救苦符", "category": "daoMark", "tier": 4, "price": 100, "consume": false, "effect": {"healOnKillPct": 6}, "curse": 0, "desc": "每斩一妖，符光替你补一分气血。", "special": {"type": "healOnKill", "pct": 6}, "note": "每次击杀回 6% 气血上限"},
     {"id": "kunlun_jade", "name": "昆仑玉髓", "category": "daoMark", "tier": 5, "price": 245, "consume": false, "effect": {"damagePct": 28, "maxHpPct": 15}, "curse": 0, "desc": "昆仑山巅的一滴玉髓，服之如受群山之力。"},
     {"id": "hunyuan_orb", "name": "混元珠", "category": "accessory", "tier": 5, "price": 250, "consume": false, "effect": {"attackSpeed": 30, "damagePct": 12}, "curse": 0, "desc": "混元一气未分之时凝成的一颗珠子，出手如风，力道不减。"},
-    {"id": "sanhua_mark", "name": "三花聚顶纹", "category": "daoMark", "tier": 5, "price": 255, "consume": false, "effect": {"damageToShieldPct": 45, "shieldDuration": 4}, "curse": 0, "desc": "三花聚顶，五气朝元。所受之伤尽数化为护体真元，四息不散。"}
+    {"id": "sanhua_mark", "name": "三花聚顶纹", "category": "daoMark", "tier": 5, "price": 255, "consume": false, "effect": {"damageToShieldPct": 45, "shieldDuration": 4}, "curse": 0, "desc": "三花聚顶，五气朝元。所受之伤尽数化为护体真元，四息不散。"},
+    {"id": "dujie_amulet", "name": "渡劫护符", "category": "accessory", "tier": 5, "price": 620, "consume": false, "effect": {"damageToShieldPct": 12, "shieldDuration": 4, "maxHpPct": 5}, "curse": 0, "limit": 1, "desc": "大派镇山之宝，供一枚在身，天雷都先绕你三尺。值钱，也真的顶用。", "note": "后期灵石大额出口：贵、保值、不占灵窍、每局限购 1 件（M26，见 docs/13）"}
   ]
 }

@@ -50,14 +50,17 @@ ok(
   `原 ${b.list} → ${b.price}`,
 );
 
-// --- 2. 非劫主波：Math.random 极低时也会出（概率 0.4）
+// --- 2. 非劫主波：随机值够低时也会出（概率 0.4）
+// 注意：shop 走 util.next() 的 Alea 统一随机源（M21），stub Math.random 管不到它；
+// 必须用 setRng 注入固定值，否则这条用例本身就是 40% 概率的抽奖测试。
 const forced = await page.evaluate(async () => {
   const { fillShop } = await import("/src/game/shop.ts");
-  const seed = Math.random;
-  Math.random = () => 0.01;
+  const { setRng } = await import("/src/core/util.ts");
+  const prev = null;
+  setRng(() => 0.01);
   const shop = { slots: [], locked: [], rerollCost: 2, sellSelect: -1 };
   fillShop(shop, 4, { wave: 3, bossWave: false, classes: null });
-  Math.random = seed;
+  setRng(Math.random);
   return shop.slots.filter((g) => g && g.curse).length;
 });
 ok("普通劫也会按概率开黑市", forced === 1, `黑市格数 ${forced}`);

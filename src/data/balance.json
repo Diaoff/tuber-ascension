@@ -167,6 +167,12 @@
       "rangeMin": 250,
       "swapChance": 0.45
     },
+    "sinkOffer": {
+      "note": "富裕保底（M26 灵石终局出口）：后期灵石过剩未根除（通关局剩 2000+），纯概率池里大额消耗品的上架率只有 0.03%。波 ≥ fromWave 且身家 ≥ materialMin 时保底一格上架 itemId，让「花不出去」的钱有地方去。",
+      "fromWave": 15,
+      "materialMin": 800,
+      "itemId": "dujie_amulet"
+    },
     "composition": {
       "weapon": 0.55,
       "pill": 0.12,

@@ -1235,6 +1235,8 @@ export class World {
       noWeapon: this.hasRule("no_shop_weapon"),
       biasClass: this.hasRule("array_bias") ? "array" : undefined,
       guaranteeTier: this.itemFlags.shopGuaranteeTier ?? 0,
+      material: this.material,
+      heldItemIds: this.heldItems.map((h) => h.def.id),
     });
     this.shop.sellSelect = -1;
     this.shop.rerollCost = rerollFirstForWave(this.wave);
@@ -1294,6 +1296,13 @@ export class World {
         }
       }
     } else if (good.item) {
+      // 限额道具（如渡劫护符 limit 1）：买定离手但每局限买 N 件，
+      // 否则大额出口会退化成「叠护符 = 免伤」，把平衡抬穿（M26 实测 8/8 全胜）
+      const cap = good.item.limit ?? 0;
+      if (cap > 0 && this.heldItems.filter((h) => h.def.id === good.item!.id).length >= cap) {
+        this.setTip(`${good.name}至多持有 ${cap} 件`);
+        return "empty";
+      }
       // 道纹 / 配饰：买定离手。属性、链接规则、回调一次性挂上
       this.applyItem(good.item);
     } else if (good.effect) {
@@ -1351,6 +1360,8 @@ export class World {
       noWeapon: this.hasRule("no_shop_weapon"),
       biasClass: this.hasRule("array_bias") ? "array" : undefined,
       guaranteeTier: this.itemFlags.shopGuaranteeTier ?? 0,
+      material: this.material,
+      heldItemIds: this.heldItems.map((h) => h.def.id),
     });
     this.shop.sellSelect = -1;
     return true;
@@ -4440,3 +4451,4 @@ export class World {
     return this.elapsed > 0 ? this.totalDamage / this.elapsed : 0;
   }
 }
+

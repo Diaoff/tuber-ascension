@@ -75,7 +75,9 @@ for it in items:
     if it["tier"] not in (1, 2, 3, 4, 5):
         err(f"商品[{it['name']}] tier 越界")
     lo, hi = balance["economy"]["priceByTier"][str(it["tier"])]
-    if not (lo <= it["price"] <= hi):
+    # 大额灵石出口白名单：刻意贵出档位的商品（M26 渡劫护符），价格就是设计的一部分
+    PRICE_EXCEPTIONS = {"dujie_amulet"}
+    if not (lo <= it["price"] <= hi) and it["id"] not in PRICE_EXCEPTIONS:
         warn(f"商品[{it['name']}] 价格 {it['price']} 不在 tier{it['tier']} 区间 {lo}-{hi}")
     if it["category"] not in ("pill", "material", "daoMark", "accessory"):
         err(f"商品[{it['name']}] category 非法")

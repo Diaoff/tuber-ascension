@@ -39,11 +39,11 @@
       "slots": 6,
       "stats": { "damagePct": -10, "maxHpPct": -25 },
       "locks": {},
-      "multipliers": { "pillEffect": 1.5 },
+      "multipliers": { "pillEffect": 1.8 },
       "rules": ["pill_slots:6"],
       "startWeapon": "herb_pestle",
       "desc": "炼了一辈子丹，最后把自己炼成了一颗丹。身上常年药味不散。",
-      "playstyle": "把自己当药罐子。吃丹收益翻半，代价是气血天生稀薄。"
+      "playstyle": "把自己当药罐子。吃丹收益接近翻倍，代价是气血天生稀薄。（M26：丹药 ×1.5 撑不起生存流，提到 ×1.8，见 docs/13）"
     },
     {
       "id": "zhusha",
@@ -93,7 +93,7 @@
       "title": "忘川煮汤人",
       "unlock": "default",
       "slots": 6,
-      "stats": { "engineering": 50, "luck": -20 },
+      "stats": { "engineering": 50, "luck": -10, "maxHpPct": 10 },
       "locks": { "regen": 0 },
       "multipliers": { "lifesteal": 2.0 },
       "rules": ["regen_locked"],
@@ -111,9 +111,9 @@
       "locks": {},
       "multipliers": {},
       "rules": ["random_per_wave", "no_shop_weapon"],
-      "startWeapon": null,
+      "startWeapon": "bamboo_sword",
       "desc": "什么都学一点，什么都不精。据说是从某个道统里被赶出来的。",
-      "playstyle": "赌徒。每波开局随机给一件临时法宝或八点属性，坊市买不到法宝。"
+      "playstyle": "赌徒。身上只留一把竹叶剑防身，此后每波开局随机给一件法宝或八点属性，坊市买不到法宝。（M26：原裸开局在 engage 下死在第 2 劫，补保底武器，见 docs/13）"
     },
     {
       "id": "baihu",
@@ -121,13 +121,13 @@
       "title": "千年狐妖",
       "unlock": "daoguo:120",
       "slots": 6,
-      "stats": { "luck": 60, "armor": -5, "harvesting": -30 },
+      "stats": { "luck": 60, "armor": -5, "harvesting": -15 },
       "locks": {},
       "multipliers": { "critDamage": 2.2 },
       "rules": [],
       "startWeapon": "fox_whip",
       "desc": "修了千年才化出人形，尾巴还是藏不住。",
-      "playstyle": "暴击流。气运极高，暴击伤害两倍半，但皮薄且收不上灵石。"
+      "playstyle": "暴击流。气运极高，暴击伤害两倍半，皮薄但收灵石只慢半拍。（M26：采灵 −30 让前期经济雪崩、w5 就死，收半到 −15，见 docs/13）"
     },
     {
       "id": "zhuge",

@@ -270,6 +270,10 @@ export function fillShop(
     biasClass?: string;
     /** 品阶保底：手里有心魔镜这类「坊市必出某品阶」的道具 */
     guaranteeTier?: number;
+    /** 当前灵石（富裕保底 sinkOffer 用） */
+    material?: number;
+    /** 已购的永久道具 id（sinkOffer 限购件数买满后不再保底占位） */
+    heldItemIds?: string[];
   } = {},
 ): void {
   const keep: (ShopGood | null)[] = [];
@@ -375,6 +379,28 @@ export function fillShop(
       if (!g || locked[i] || g.curse) continue;
       if (next() >= luckChance) continue;
       slots[i] = { ...g, listPrice: g.price, price: Math.max(1, Math.round(g.price * ratio)) };
+    }
+  }
+
+  // 富裕保底（M26 灵石终局出口）：后期灵石严重过剩，把大额消耗品「渡劫护符」
+  // 抬成保底货——波次与身家都到位（balance.shop.sinkOffer）时，没锁的货位里
+  // 必有一格是它，玩家「花不出去」的钱从此有地方去。
+  const sink = (BALANCE.shop as any)?.sinkOffer;
+  const sinkHeld = (opts.heldItemIds ?? []).filter((id) => id === sink?.itemId).length;
+  if (
+    sink &&
+    (opts.wave ?? 1) >= (sink.fromWave ?? 15) &&
+    (opts.material ?? 0) >= (sink.materialMin ?? 800) &&
+    sinkHeld < 1
+  ) {
+    const hasSink = slots.some((g) => g && g.id === sink.itemId);
+    if (!hasSink) {
+      const free = slots.findIndex((g, i) => !locked[i]);
+      if (free >= 0) {
+        const it = ITEMS.find((x) => x.id === sink.itemId);
+        const g = it ? fromItem(it.id, opts.wave ?? 1) : null;
+        if (g) slots[free] = g;
+      }
     }
   }
 

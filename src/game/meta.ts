@@ -1,9 +1,12 @@
 /**
  * 元进度（转世重修）：跨局保留的"道行"与转世天赋。
  *
- * 存档落在 localStorage；在无 localStorage 的环境（node 仿真）里自动退化为内存副本，
+ * 存档走 `src/core/storage.ts` 适配层（抖音 tt.* → localStorage → 内存），
+ * 在无持久化的环境（node 仿真）里自动退化为内存副本，
  * 所以 `tools/sim.mjs` 跑的是"从未转世"的裸道体，不会因为历史存档影响平衡结论。
  */
+
+import { storageGet, storageRemove, storageSet } from "../core/storage";
 
 /** 图鉴的「已识」记录：见过 / 买过 / 杀过 / 选过，才在图鉴里显出名字 */
 export interface CodexSeen {
@@ -43,21 +46,12 @@ function blank(): MetaState {
 
 let fallback = blank();
 
-function hasStorage(): boolean {
-  try {
-    return typeof localStorage !== "undefined" && !!localStorage;
-  } catch {
-    return false;
-  }
-}
-
 export function loadMeta(): MetaState {
-  if (!hasStorage()) {
+  const raw = storageGet(KEY);
+  if (raw == null) {
     return { ...fallback, talents: { ...fallback.talents }, seen: { ...fallback.seen } };
   }
   try {
-    const raw = localStorage.getItem(KEY);
-    if (!raw) return blank();
     const p = JSON.parse(raw) as Partial<MetaState>;
     return {
       daohen: Math.max(0, Math.floor(p.daohen ?? 0)),
@@ -81,22 +75,12 @@ export function loadMeta(): MetaState {
 
 export function saveMeta(m: MetaState): void {
   fallback = { ...m, talents: { ...m.talents }, seen: { ...blankSeen(), ...m.seen } };
-  if (!hasStorage()) return;
-  try {
-    localStorage.setItem(KEY, JSON.stringify(fallback));
-  } catch {
-    /* 存不进就算了：本局照常跑，只是下次不记得 */
-  }
+  storageSet(KEY, JSON.stringify(fallback));
 }
 
 export function clearMeta(): void {
   fallback = blank();
-  if (!hasStorage()) return;
-  try {
-    localStorage.removeItem(KEY);
-  } catch {
-    /* ignore */
-  }
+  storageRemove(KEY);
 }
 
 export interface TalentDef {

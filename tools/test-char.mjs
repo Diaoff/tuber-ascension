@@ -3,7 +3,7 @@
  * 1. 白狐暴击倍率 1.8 × 2.2 = 3.96
  * 2. 铁牛击退 ×2、孟婆噬灵 ×2 且上限跟着放大
  * 3. 诸葛自家法宝六成伤害、阵眼全场上限 4
- * 4. 药老丹药 ×1.5（只乘丹药）
+ * 4. 药老丹药 ×1.8（只乘丹药）
  * 5. 紫霄每劫自损 12%、暴击引雷打第二只
  * 6. 无序每劫随机给 / 坊市不出法宝
  * 7. 道行不够不许入道
@@ -221,7 +221,7 @@ check(
   `dmg ${turretFeel.tulingzi.dmg.toFixed(1)} / life ${turretFeel.tulingzi.life.toFixed(2)}s`,
 );
 
-// ---- 4. 药老丹药 ×1.5
+// ---- 4. 药老丹药 ×1.8
 await setup("yaolao");
 const pill = await page.evaluate(() => {
   const w = window.__world;
@@ -236,7 +236,7 @@ const pill = await page.evaluate(() => {
   w.buy(0);
   return { damagePct: w.bonuses.damagePct ?? 0 };
 });
-check("药老丹药 ×1.5（+10 → +15）", Math.abs(pill.damagePct - 15) < 1e-6, `术威 +${pill.damagePct}`);
+check("药老丹药 ×1.8（+10 → +18）", Math.abs(pill.damagePct - 18) < 1e-6, `术威 +${pill.damagePct}`);
 
 // ---- 5a. 紫霄每劫自损 12%
 await setup("zixiao");
@@ -324,3 +324,4 @@ check(
 console.log(errs.length ? errs.join("\n") : "NO_ERRORS");
 console.log(pass + " 项全部 PASS");
 await browser.close();
+
