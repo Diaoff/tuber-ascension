@@ -1,4 +1,4 @@
-import { BALANCE, ITEMS, WEAPONS } from "../config";
+import { BALANCE, ITEMS, WEAPONS, rerollFirstForWave, type WeaponDef } from "../config";
 import type { CurseDeal, ItemDef, ShopGood, ShopState } from "../types";
 import { next } from "../core/util";
 
@@ -57,6 +57,71 @@ export function itemTierCap(wave: number): number {
   return 5;
 }
 
+/**
+ * 货品品阶的抽样权重：逐波分布直接取自 Brotato `05-商店与稀有度.md` 的 Luck=0 表
+ * （`balance.shop.tierTable.rows`，w1–w19 逐格照抄）。第五档 T5 是本项目自有，
+ * 从 `t5FromWave` 起按 `t5Share` 从 T4 里拆出。
+ * 返回的是归一化权重，抽样时还会按「本波可用池」再归一 ——
+ * 原版靠 T1 恒有 40% 来保低档，本项目靠 `availableWeapons` 的 floor/cap 硬边界，
+ * 所以裁剪后 T1/T2 的大份额会按比例分给高档，这是两套设计必然的换算。
+ */
+export function tierWeightsForWave(wave: number): number[] {
+  const tb = (BALANCE.shop?.tierTable ?? {}) as {
+    rows?: number[][];
+    t5FromWave?: number;
+    t5Share?: number;
+  };
+  const rows = tb.rows ?? [];
+  if (!rows.length) return [1, 0, 0, 0, 0];
+  const idx = Math.max(0, Math.min(rows.length - 1, Math.floor(wave) - 1));
+  const row = rows[idx]!;
+  const out = [row[0] ?? 0, row[1] ?? 0, row[2] ?? 0, row[3] ?? 0, 0];
+  const from = tb.t5FromWave ?? 14;
+  const share = tb.t5Share ?? 0.25;
+  if (wave >= from) {
+    out[4] = (row[3] ?? 0) * share;
+    out[3] = (row[3] ?? 0) - out[4]!;
+  }
+  const sum = out.reduce((a, b) => a + b, 0);
+  return sum > 0 ? out.map((v) => v / sum) : [1, 0, 0, 0, 0];
+}
+
+/** 在一批候选里按品阶权重抽；候选只剩某几档时在这些档之间重新归一 */
+function pickByTier<T>(list: T[], tierOf: (x: T) => number, wave: number): T | null {
+  if (!list.length) return null;
+  const w = tierWeightsForWave(wave);
+  const groups = new Map<number, T[]>();
+  for (const x of list) {
+    const t = Math.max(1, Math.min(5, tierOf(x)));
+    const g = groups.get(t);
+    if (g) g.push(x);
+    else groups.set(t, [x]);
+  }
+  const tiers = [...groups.keys()].sort((a, b) => a - b);
+  const weights = tiers.map((t) => w[t - 1] ?? 0);
+  const sum = weights.reduce((a, b) => a + b, 0);
+  if (sum <= 0) return list[Math.floor(next() * list.length)];
+  let r = next() * sum;
+  for (let i = 0; i < tiers.length; i++) {
+    r -= weights[i]!;
+    if (r <= 0) {
+      const g = groups.get(tiers[i]!)!;
+      return g[Math.floor(next() * g.length)]!;
+    }
+  }
+  const last = groups.get(tiers[tiers.length - 1]!)!;
+  return last[Math.floor(next() * last.length)]!;
+}
+
+/** 从法宝 id 池里按品阶权重挑一件 */
+function pickWeaponId(pool: string[], wave: number): string | null {
+  const defs = pool
+    .map((id) => WEAPONS.find((w) => w.id === id))
+    .filter(Boolean) as WeaponDef[];
+  const d = pickByTier(defs, (x) => x.tier, wave);
+  return d ? d.id : null;
+}
+
 function fromItem(id: string, wave = 1): ShopGood | null {
   const it = ITEMS.find((x) => x.id === id) as ItemDef | undefined;
   if (!it) return null;
@@ -80,12 +145,12 @@ const MATERIALS = ITEMS.filter((i) => i.category === "material");
 const DAO_MARKS = ITEMS.filter((i) => i.category === "daoMark");
 const ACCESSORIES = ITEMS.filter((i) => i.category === "accessory");
 
-/** 从一批里按品阶门槛随机挑一件，全部超阶就返回 null */
+/** 从一批里按品阶权重挑一件，全部超阶就返回 null */
 function pickAny(list: any[], wave: number): any | null {
   const cap = itemTierCap(wave);
   const pool = list.filter((i) => i.tier <= cap);
   if (!pool.length) return null;
-  return pool[Math.floor(next() * pool.length)];
+  return pickByTier(pool, (i) => i.tier, wave);
 }
 
 /**
@@ -124,7 +189,7 @@ function pickGood(
         : MATERIALS[Math.floor(next() * MATERIALS.length)];
       good = it ? fromItem(it.id, wave) : null;
     } else if (r < 0.55) {
-      const id = pool[Math.floor(next() * pool.length)];
+      const id = pickWeaponId(pool, wave) ?? pool[Math.floor(next() * pool.length)]!;
       good = fromWeapon(id);
       // 长射程法宝（range ≥ 250）对上是白送的：三劫之后玩家普遍 300+ 射程，
       // 而劫主只在 112px 悬停，等于站着不动就能把它点死。这里给它们一条上架门槛：
@@ -136,14 +201,15 @@ function pickGood(
           return d && !(d.tags.includes("ranged") && d.range >= 250);
         });
         if (shortPool.length) {
-          good = fromWeapon(shortPool[Math.floor(next() * shortPool.length)]);
+          const sid = pickWeaponId(shortPool, wave) ?? shortPool[Math.floor(next() * shortPool.length)]!;
+          good = fromWeapon(sid);
         }
       }
     } else if (r < 0.70) {
-      const it = PILLS[Math.floor(next() * PILLS.length)];
+      const it = pickByTier(PILLS, (i: any) => i.tier, wave);
       good = it ? fromItem(it.id, wave) : null;
     } else if (r < 0.82) {
-      const it = MATERIALS[Math.floor(next() * MATERIALS.length)];
+      const it = pickByTier(MATERIALS, (i: any) => i.tier, wave);
       good = it ? fromItem(it.id, wave) : null;
     } else if (r < 0.92 && wave >= 5) {
       // 道纹：永久机制件，从中期才进货
@@ -171,7 +237,7 @@ export function createShop(): ShopState {
   const shop: ShopState = {
     slots: [],
     locked: [],
-    rerollCost: BALANCE.economy.rerollBase,
+    rerollCost: rerollFirstForWave(1),
     sellSelect: -1,
   };
   fillShop(shop, BALANCE.shop.slotsBase);
@@ -235,7 +301,7 @@ export function fillShop(
       const freeIdx = slots.findIndex((g, i) => !locked[i]);
       if (freeIdx >= 0) {
         const g = pickGood(used2, pool, false, opts.wave ?? 1);
-        const wg = g && g.kind === "weapon" ? g : pickWeaponOnly(pool);
+        const wg = g && g.kind === "weapon" ? g : pickWeaponOnly(pool, opts.wave ?? 1);
         if (wg) slots[freeIdx] = wg;
       }
     }
@@ -251,9 +317,8 @@ export function fillShop(
       if (cands.length) {
         const used3 = new Set<string>(slots.filter(Boolean).map((g) => g!.id));
         const free = cands.filter((id) => !used3.has(id));
-        const id = (free.length ? free : cands)[
-          Math.floor(next() * (free.length ? free.length : cands.length))
-        ];
+        const list = free.length ? free : cands;
+        const id = pickWeaponId(list, opts.wave ?? 1) ?? list[Math.floor(next() * list.length)]!;
         const g = fromWeapon(id);
         if (g) {
           const at = slots.findIndex((x, i) => !locked[i]);
@@ -288,6 +353,19 @@ export function fillShop(
           if (g) slots[free] = g;
         }
       }
+    }
+  }
+
+  // 气运议价（Brotato 的 Luck 折扣口径）：每 perPoints 点气运，chance 概率让一件未锁的货打 ratio 折
+  const dis = BALANCE.economy?.luckDiscount;
+  if (dis && (opts.luck ?? 0) > 0) {
+    const luckChance = ((opts.luck ?? 0) / (dis.perPoints ?? 20)) * (dis.chance ?? 0.05);
+    const ratio = dis.ratio ?? 0.7;
+    for (let i = 0; i < slots.length; i++) {
+      const g = slots[i];
+      if (!g || locked[i] || g.curse) continue;
+      if (next() >= luckChance) continue;
+      slots[i] = { ...g, listPrice: g.price, price: Math.max(1, Math.round(g.price * ratio)) };
     }
   }
 
@@ -338,9 +416,10 @@ function injectBlackMarket(slots: (ShopGood | null)[], locked: boolean[]): void 
   };
 }
 
-function pickWeaponOnly(pool: string[]): ShopGood | null {
+function pickWeaponOnly(pool: string[], wave = 1): ShopGood | null {
   for (let i = 0; i < 10; i++) {
-    const id = pool[Math.floor(next() * pool.length)];
+    const id = pickWeaponId(pool, wave);
+    if (!id) return null;
     const g = fromWeapon(id);
     if (g) return g;
   }

@@ -177,6 +177,18 @@ export function realmIndexForWave(n: number): number {
   return idx;
 }
 
+/**
+ * 换货 / 重投的整型价格曲线：照 Brotato 的波数公式。
+ * 首价 1→23、每次递增 1→8，全是整数，玩家能口算「再摇一次值不值」。
+ * 坊市换货与悟道重投共用同一套，保证两处口径一致（Brotato 的 05-商店与稀有度 表）。
+ */
+export function rerollStepForWave(wave: number): number {
+  return Math.max(1, Math.floor(0.4 * wave));
+}
+export function rerollFirstForWave(wave: number): number {
+  return Math.floor(0.75 * wave) + rerollStepForWave(wave);
+}
+
 export const CHARACTER = CHARACTERS.find((c) => c.id === "tulingzi")!;
 
 /** 道体解锁门槛；null 表示开局即可选 */

@@ -8,6 +8,14 @@ Guidelines for AI assistants working in `tuber-ascension` — a browser-based, X
 - **Meta layer**: cross-run **道行 (daohen)** currency, 4 转世天赋 (talents), 图鉴 (codex) — persisted in `localStorage`.
 - **Source of truth**: all balance/content numbers live in `src/data/*.json`; code reads them exclusively through `src/config.ts`. Do not hardcode game numbers in TS.
 
+## Brotato-Aligned Mechanics
+
+Three systems are aligned to the Brotato reference (`docs/brotato/`), implemented per the "该抄的三条" verdict in `docs/brotato/11-与本项目对照.md`:
+
+- **Weapon tier-up (合璧, T1+T1→T2)**: two same-`baseId` + same-tier weapons merge into one of the next tier (`mergeTwo`/`mergeAt`/`mergeAll`/`canMergeAt` in `src/game/world.ts`). Chain merge, cap `MERGE_MAX_TIER = 5`, auto-merge on buy. Damage ×2.2, cooldown ×0.92, range ×1.08 per tier. Preserves the stronger affix. Covered by `tools/test-merge.mjs`, `test-shop.mjs`, `test-sets.mjs`, `test-reforge.mjs`.
+- **Elite controllable node (精英)**: every `BALANCE.elite.everyNWaves` waves from `startWave`, one forced elite spawns (consuming one spawn budget) as a "controllable high-risk/high-reward node" — a scaled-up normal enemy with a golden crown marker (`elite: true` on `EnemyEntity`, rendered in `drawEnemy`). Elites born before `earlyWave` get `earlyHpMul` (75% HP) to prevent early-game walls. Elite death always drops a **crate** loot (`kind: "crate"`): picking it up heals `crateHeal` and grants a random item at tier ≥ `crateItemTier` (`grantCrateReward`). Config lives in `src/data/balance.json` under `"elite"`. Covered by `tools/test-elite.mjs`.
+- **Integer reroll price curve**: shop reroll and insight reroll share one wave-scaled integer curve (`rerollFirstForWave`/`rerollStepForWave` in `src/config.ts`), reproducing Brotato's `1→23` base / `1→8` increment across waves 1–20. Shop reroll resets to `rerollFirstForWave(wave)` on `enterShop` and increments by `rerollStepForWave(wave)` per reroll; insight reroll uses the same helpers. Covered by `tools/test-shop.mjs`, `test-rarity.mjs`.
+
 ## Architecture & Data Flow
 
 **Single mutable state object.** `World` (`src/game/world.ts`, ~4300 lines) is the one state container and simulation engine — a plain mutable class instance created once in `src/main.ts`. No immutable stores, no DI. Persistent meta lives separately as `MetaState` (`world.meta`) in `src/game/meta.ts`.
@@ -34,8 +42,8 @@ Guidelines for AI assistants working in `tuber-ascension` — a browser-based, X
 | `src/core/` | `util.ts` (math, `setRng`, `pickWeighted`), `input.ts` (keyboard + joystick), `loop.ts` (fixed-step loop) |
 | `src/game/` | `world.ts` (entire run simulation), `meta.ts` (daohen/talents/localStorage), `shop.ts` (shop generation + black market), `codex.ts` (codex data model), `labels.ts` (Chinese display tables), `events.ts` (EventBus) |
 | `src/render/` | `pixels.ts` (pixel-art engine + all art data), `draw.ts` (world scene), `hud.ts`, `title-ui.ts`, `shop-ui.ts`, `insight-ui.ts`, `codex-ui.ts` |
-| `src/data/` | JSON content tables: `balance.json` (source of truth), `weapons.json`, `items.json`, `enemies.json`, `waves.json`, `characters.json`, `insights.json`, `realms.json` |
-| `tools/` | 24 `test-*.mjs` browser regression suites, `validate_data.py`, `sim.mjs` / `probe-*.mjs` (headless logic), ~30 `shot-*.mjs` screenshot scripts, `soak-*.mjs`, `gen-insights.mjs` |
+| `src/data/` | JSON content tables: `balance.json` (source of truth, includes `elite` node config), `weapons.json`, `items.json`, `enemies.json`, `waves.json`, `characters.json`, `insights.json`, `realms.json` |
+| `tools/` | 25 `test-*.mjs` browser regression suites, `validate_data.py`, `sim.mjs` / `probe-*.mjs` (headless logic), ~30 `shot-*.mjs` screenshot scripts, `soak-*.mjs`, `gen-insights.mjs` |
 | `docs/` | Chinese design docs (`01-游戏企划案.md` terms + rationale, `02-数值配置表.md` numbers + data dictionary) and screenshot artifacts |
 
 ## Development Commands
@@ -80,10 +88,11 @@ node tools/test-shop.mjs http://localhost:5174/   # optional URL arg / process.e
 
 - `index.html` — Vite entry; `<canvas id="game">`, module script `/src/main.ts`, portrait rotate overlay
 - `src/main.ts` — bootstrap, loop, resize/adaptive quality, phase-routed render, input dispatch
-- `src/config.ts` — **sole bridge** from `src/data/*.json` to code; exports `BALANCE, WEAPONS, ENEMIES, WAVES, CHARACTERS, ITEMS, INSIGHTS, REALMS, DIFFICULTIES`, lookup functions, `realmIndexForWave`
-- `src/types.ts` — `Phase`, `Player`, `EnemyEntity`, `BossCtrl`, `Projectile`, `WeaponInstance`, `ShopState`, `InsightDef`, …
-- `src/game/world.ts` — the simulation; also exports `VIEW_W/H`, `WORLD_W/H = 2400×1350`, `LAST_WAVE`
-- `src/data/balance.json` — balance source of truth (base stats, formulas, caps, enemy growth, economy/shop tuning)
+- `src/config.ts` — **sole bridge** from `src/data/*.json` to code; exports `BALANCE, WEAPONS, ENEMIES, WAVES, CHARACTERS, ITEMS, INSIGHTS, REALMS, DIFFICULTIES`, lookup functions, `realmIndexForWave`, and the shared reroll-curve helpers `rerollFirstForWave`/`rerollStepForWave`
+- `src/types.ts` — `Phase`, `Player`, `EnemyEntity` (incl. `elite?: boolean`), `Loot` (incl. `kind: "crate"`), `BossCtrl`, `Projectile`, `WeaponInstance`, `ShopState`, `InsightDef`, …
+- `src/game/world.ts` — the simulation; also exports `VIEW_W/H`, `WORLD_W/H = 2400×1350`, `LAST_WAVE`. Elite node logic: `eliteCfg()`, `isEliteWave()`, `spawnAt(..., elite)`, `killEnemy` crate drop, `grantCrateReward`
+- `src/data/balance.json` — balance source of truth (base stats, formulas, caps, enemy growth, economy/shop tuning, `elite` node config)
+- `tools/test-elite.mjs` — elite node regression (forced spawn, early-HP discount, guaranteed crate drop + reward)
 - `tools/shot.mjs` — base Playwright screenshot driver (all `shot-*.mjs` build on it via env vars: `TITLE_CHAR`, `GIVE`, `WAVE`, `SHOP`, `BOSS`, `INSIGHT`, …)
 - `tools/validate_data.py` — data integrity validator (exit 1 on errors)
 - `README.md`, `docs/01-游戏企划案.md`, `docs/02-数值配置表.md` — canonical feature/milestone status, term glossary, numeric specs
@@ -108,7 +117,7 @@ node tools/test-shop.mjs http://localhost:5174/   # optional URL arg / process.e
 - Import game modules in-browser via Vite URLs: `await import("/src/game/world.ts")`, `/src/config.ts`, `/src/render/shop-ui.ts`; load data via `fetch(new URL("src/data/items.json", BASE))` or dynamic `import()`.
 - Clicks need coordinate conversion: `toScreen = (x, y) => ({ x: x * view.scale + view.offX, y: y * view.scale + view.offY })` using `window.__view()`. Viewport fixed at 1440×900.
 
-**Inventory** (24 suites in `tools/test-*.mjs`): balance regression, world/loot, items/event-bus, weapon merge, four bosses, shop interaction, character traits, codex, difficulty tiers, boss-gate, settlement records, viewport, touch joystick, melee weapons, enemy behaviors, artifact specials, sword mechanics, formation arrays, weapon-set bonuses, reforge, insight rarity, meta/rebirth, loot, realm stages, black market.
+**Inventory** (25 suites in `tools/test-*.mjs`): balance regression, world/loot, items/event-bus, weapon merge, four bosses, shop interaction, character traits, codex, difficulty tiers, boss-gate, settlement records, viewport, touch joystick, melee weapons, enemy behaviors, artifact specials, sword mechanics, formation arrays, weapon-set bonuses, reforge, insight rarity, meta/rebirth, loot, realm stages, black market, elite nodes.
 
 **Other QA gates**:
 

@@ -71,7 +71,7 @@ ok("已识/未见互补", data.seenN === 12 && data.unseenN === data.counts.weap
 ok("每页 15", data.per === 15, `got ${data.per}`);
 ok("34 条 3 页", data.pages34 === 3, `got ${data.pages34}`);
 ok("0 条也算 1 页", data.pages0 === 1, `got ${data.pages0}`);
-ok("第 3 页余 4 条", data.slice === 34 - 30, `got ${data.slice}`);
+ok("末页余数 = 总数 - 30", data.slice === data.counts.items - 30, `got ${data.slice} / items=${data.counts.items}`);
 ok("法宝/道具最高 5 阶", data.allTiers.weapons === 5 && data.allTiers.items === 5, JSON.stringify(data.allTiers));
 ok("卡片有描述/行", !!data.sample?.name && !!data.sample?.desc === false ? !!data.sample?.line || true : true);
 ok("条目含 howto", !!data.sample?.howto, JSON.stringify(data.sample?.howto));

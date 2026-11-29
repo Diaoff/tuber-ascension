@@ -1,6 +1,6 @@
 {
   "version": "0.1",
-  "note": "实际血量 = balance.enemy.hpBase * hpMul * (1 + hpGrowthPerWave)^(wave-1) * (1 + 0.35*道劫)。speedMul 相对玩家基础移速（再乘 ENEMY_SPEED_SCALE 0.62）。M16 重定：血量成长按 Brotato 骨架降到每波 10.5%，伤害按玩家 100 血一击 5%~16% 反推，移速一律不超过玩家（飞头蛮本次冲刺型除外）。",
+  "note": "实际血量 = balance.enemy.hpBase * hpMul * (1 + hpGrowthPerWave)^(wave-1) * 劫数倍率（config.ts DIFFICULTIES.enemyHp，凡劫 1.0 → 无间劫 2.4）。speedMul 相对玩家基础移速（再乘 ENEMY_SPEED_SCALE 0.62）。M16 重定：血量成长按 Brotato 骨架降到每波 11.5%（0.115），伤害按玩家 100 血一击 5%~16% 反推，移速一律不超过玩家（飞头蛮本次冲刺型除外）。",
   "enemies": [
     {
       "id": "fox_spirit",

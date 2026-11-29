@@ -506,6 +506,26 @@ function drawLoots(ctx: CanvasRenderingContext2D, w: World, time: number): void 
       continue;
     }
 
+    if (l.kind === "crate") {
+      // 精英宝箱：金色光晕 + 箱体，一眼看出是高收益奖励
+      const g2 = ctx.createRadialGradient(l.x, l.y, 0, l.x, l.y, 22);
+      g2.addColorStop(0, "rgba(232,200,120,0.7)");
+      g2.addColorStop(1, "rgba(232,200,120,0)");
+      ctx.fillStyle = g2;
+      ctx.beginPath();
+      ctx.arc(l.x, l.y, 22, 0, TAU);
+      ctx.fill();
+
+      ctx.fillStyle = "#8a5a2a";
+      ctx.fillRect(l.x - 9, l.y - 7, 18, 14);
+      ctx.fillStyle = "#e8c877";
+      ctx.fillRect(l.x - 9, l.y - 7, 18, 4);
+      ctx.fillStyle = "#5a3a1a";
+      ctx.fillRect(l.x - 2, l.y - 2, 4, 8);
+      ctx.restore();
+      continue;
+    }
+
     // 材料是绿的（经验 + 金币双份），纯赏银是金的（只给钱），一眼分得开
     const isGold = l.kind === "gold";
     const tone = isGold ? "232,200,120" : "89,194,168";
@@ -1073,6 +1093,28 @@ function drawEnemy(
     ctx.beginPath();
     ctx.arc(e.x, e.y, e.r * (1.12 + 0.1 * Math.sin(time * 24)), 0, TAU);
     ctx.stroke();
+    ctx.restore();
+  }
+
+  // 精英标记：头顶一顶金冠，让玩家一眼认出「这是高收益节点」
+  if (e.elite) {
+    ctx.save();
+    const cy = e.y - e.r - 9;
+    ctx.fillStyle = "#e8c877";
+    ctx.beginPath();
+    ctx.moveTo(e.x - 7, cy + 3);
+    ctx.lineTo(e.x - 7, cy - 3);
+    ctx.lineTo(e.x - 3, cy);
+    ctx.lineTo(e.x, cy - 5);
+    ctx.lineTo(e.x + 3, cy);
+    ctx.lineTo(e.x + 7, cy - 3);
+    ctx.lineTo(e.x + 7, cy + 3);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = "rgba(255,246,220,0.5)";
+    ctx.beginPath();
+    ctx.arc(e.x, cy - 1, 2, 0, TAU);
+    ctx.fill();
     ctx.restore();
   }
 }

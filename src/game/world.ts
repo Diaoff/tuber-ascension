@@ -4,8 +4,11 @@ import {
   CHARACTERS,
   ENEMY_SPEED_SCALE,
   INSIGHTS,
+  ITEMS,
   REALMS,
   realmIndexForWave,
+  rerollFirstForWave,
+  rerollStepForWave,
   enemyById,
   charUnlockCost,
   diffByLevel,
@@ -324,6 +327,8 @@ export class World {
   private waveBudget = 0;
   private spawned = 0;
   private spawnTimer = 0;
+  /** 本劫的强制精英是否已出场（每 N 波一次，占一个生成预算） */
+  private eliteSpawned = false;
   private hitStop = 0;
   private bossTimer = 0;
   private bossSpawned = false;
@@ -377,6 +382,39 @@ export class World {
   /** 劫主额外血量：同一根爬坡线，第 5 劫只吃半档 */
   private diffBossMul(): number {
     return 1 + (this.diff().bossHp - 1) * this.diffRamp();
+  }
+
+  /** 精英节点配置（照 Brotato 的精英设计：每 N 波一次强制精英，可控的高收益节点） */
+  private eliteCfg(): {
+    everyNWaves: number;
+    startWave: number;
+    earlyWave: number;
+    earlyHpMul: number;
+    hpMul: number;
+    dmgMul: number;
+    radiusMul: number;
+    crateHeal: number;
+    crateItemTier: number;
+  } {
+    const e = BALANCE.elite ?? {};
+    return {
+      everyNWaves: e.everyNWaves ?? 3,
+      startWave: e.startWave ?? 3,
+      earlyWave: e.earlyWave ?? 12,
+      earlyHpMul: e.earlyHpMul ?? 0.75,
+      hpMul: e.hpMul ?? 2.5,
+      dmgMul: e.dmgMul ?? 1.5,
+      radiusMul: e.radiusMul ?? 1.3,
+      crateHeal: e.crateHeal ?? 100,
+      crateItemTier: e.crateItemTier ?? 4,
+    };
+  }
+
+  /** 本劫是否为强制精英波：从第 startWave 起每 N 波一次 */
+  private isEliteWave(): boolean {
+    const e = this.eliteCfg();
+    if (this.wave < e.startWave) return false;
+    return (this.wave - e.startWave) % e.everyNWaves === 0;
   }
 
   /** 标题界面切换劫数：只在未开局时改，改了立刻存档 */
@@ -933,6 +971,7 @@ export class World {
     this.waveBudget = Math.ceil(cfg.spawnBudget * this.diffDensity());
     this.timeLeft = cfg.duration;
     this.spawned = 0;
+    this.eliteSpawned = false;
     this.spawnTimer = 0.55;
     this.enemies = [];
     this.projectiles = [];
@@ -1131,15 +1170,13 @@ export class World {
     return 1;
   }
 
-  /** 悟道重投价：照商店刷新同一套公式（wave 越高越贵，每次再加一档） */
+  /** 悟道重投价：照商店换货同一套整型曲线（Brotato 的波数公式，玩家能口算） */
   insightRerollCost(): number {
     if (this.insightRerollWave !== this.wave) {
       this.insightRerollWave = this.wave;
       this.insightRerolls = 0;
     }
-    const step = Math.max(1, Math.floor(0.4 * this.wave));
-    const first = Math.floor(0.75 * this.wave) + step;
-    return first + this.insightRerolls * step;
+    return rerollFirstForWave(this.wave) + this.insightRerolls * rerollStepForWave(this.wave);
   }
 
   /** 花灵石换一批悟道选项（不消耗攒下的次数） */
@@ -1200,7 +1237,7 @@ export class World {
       guaranteeTier: this.itemFlags.shopGuaranteeTier ?? 0,
     });
     this.shop.sellSelect = -1;
-    this.shop.rerollCost = BALANCE.economy.rerollBase;
+    this.shop.rerollCost = rerollFirstForWave(this.wave);
     this.bus.emit("shopRefresh", { wave: this.wave });
     this.phase = "shop";
   }
@@ -1304,7 +1341,7 @@ export class World {
       return false;
     }
     this.material -= cost;
-    this.shop.rerollCost = cost + BALANCE.economy.rerollStep;
+    this.shop.rerollCost = cost + rerollStepForWave(this.wave);
     fillShop(this.shop, shopSlotCount(this.stats), {
       classes: this.allowedClasses,
       wave: this.wave,
@@ -1629,11 +1666,9 @@ export class World {
       cfg.interval * (bossAlive ? (this.wave >= LAST_WAVE ? 2.0 : 1.6) : 1);
   }
 
-  private spawnOne(cfg: WaveDef): void {
-    const id = pickWeighted(cfg.pool);
-
-    // 环生成：优先在视野矩形之外（屏幕外走两步再进来），
-    // 玩家贴边时退化成一圈 430+ 的远点，最后兜底朝世界中心
+  /** 环生成位置：优先在视野矩形之外（屏幕外走两步再进来），
+   *  玩家贴边时退化成一圈 430+ 的远点，最后兜底朝世界中心。 */
+  private ringSpawnPos(): { x: number; y: number } {
     const p = this.player;
     const px = p.x;
     const py = p.y;
@@ -1674,28 +1709,54 @@ export class World {
       x = clamp(px + (ax / al) * d, 40, WORLD_W - 40);
       y = clamp(py + (ay / al) * d, 40, WORLD_H - 40);
     }
+    return { x, y };
+  }
 
-    this.spawnAt(id, x, y);
+  private spawnOne(cfg: WaveDef): void {
+    // 精英节点：每 N 波一次的强制精英，占一个生成预算，作为「可控的高风险高收益节点」
+    if (!this.eliteSpawned && this.isEliteWave()) {
+      this.eliteSpawned = true;
+      const eliteId = pickWeighted(cfg.pool);
+      const pos = this.ringSpawnPos();
+      this.spawnAt(eliteId, pos.x, pos.y, 0, 1, true);
+      this.spawned += 1;
+      return;
+    }
+
+    const id = pickWeighted(cfg.pool);
+    const pos = this.ringSpawnPos();
+    this.spawnAt(id, pos.x, pos.y);
     this.spawned += 1;
   }
 
-  /** 在指定坐标生成一只敌人。gen=1 表示分裂出的小体，hpScale 压低血量与体型。 */
-  private spawnAt(id: string, x: number, y: number, gen = 0, hpScale = 1): void {
+  /** 在指定坐标生成一只敌人。gen=1 表示分裂出的小体，hpScale 压低血量与体型，elite=精英节点。 */
+  private spawnAt(id: string, x: number, y: number, gen = 0, hpScale = 1, elite = false): void {
     const def = enemyById(id);
     this.noteCodex("enemies", id);
     const grow = Math.pow(1 + BALANCE.enemy.hpGrowthPerWave, this.wave - 1);
     const dmgGrow = Math.pow(1 + (BALANCE.enemy.dmgGrowthPerWave ?? 0), this.wave - 1);
-    const hp = BALANCE.enemy.hpBase * def.hpMul * grow * hpScale * this.diffHpMul();
+    const e = elite ? this.eliteCfg() : null;
+    // 精英早出生（12 劫及以前）只给 75% 血，避免早期精英堵死路线（照 Brotato）
+    const earlyMul = e && this.wave < e.earlyWave ? e.earlyHpMul : 1;
+    const hp =
+      BALANCE.enemy.hpBase * def.hpMul * grow * hpScale * this.diffHpMul() *
+      (e ? e.hpMul * earlyMul : 1);
 
     this.enemies.push({
       def,
       x,
       y,
-      r: def.radius * (hpScale < 1 ? 0.72 : 1),
+      r: def.radius * (hpScale < 1 ? 0.72 : 1) * (e ? e.radiusMul : 1),
       hp,
       maxHp: hp,
       speed: this.player.speed * def.speedMul * ENEMY_SPEED_SCALE,
-      damage: Math.max(1, Math.round(def.damage * (hpScale < 1 ? 0.7 : 1) * this.diffDmgMul() * dmgGrow)),
+      damage: Math.max(
+        1,
+        Math.round(
+          def.damage * (hpScale < 1 ? 0.7 : 1) * this.diffDmgMul() * dmgGrow *
+            (e ? e.dmgMul : 1),
+        ),
+      ),
       tags: def.tags,
       flash: 0,
       kx: 0,
@@ -1708,6 +1769,7 @@ export class World {
       dirX: 0,
       dirY: 0,
       gen,
+      elite,
     });
   }
 
@@ -3094,6 +3156,23 @@ export class World {
       const kind: Loot["kind"] = i >= drops - goldOnly ? "gold" : "mat";
       this.pushLoot(kind, e.x + rand(-6, 6), e.y + rand(-6, 6), gem, kind === "mat" ? gem : 0);
     }
+
+    // 精英必掉宝箱（照 Brotato 的 Legendary Crate）：拾取回血 + 一件高阶货
+    if (e.elite) {
+      const ecfg = this.eliteCfg();
+      this.loots.push({
+        kind: "crate",
+        lured: false,
+        x: e.x,
+        y: e.y,
+        vx: 0,
+        vy: 0,
+        value: ecfg.crateHeal,
+        spin: 0,
+        // 宝箱不过期：与灵果一样，是玩家该拿的奖励，不该被时间抹掉
+        life: undefined,
+      });
+    }
   }
 
   // ---------------------------------------------------------------- 劫主
@@ -3942,7 +4021,7 @@ export class World {
     const armor = this.stats.armor ?? 0;
     const reduction = Math.min(0.8, armor / (armor + 15));
     // 早期伤害系数：Brotato 的波次伤害是「缓起」的，前几波撞一下只是掉层皮，
-    // 否则贴脸一次就掉 7% 血，教学波都能把人撞死。第 8 波起吃满。
+    // 否则贴脸一次就掉 7% 血，教学波都能把人撞死。0.3 + 0.06*w 在 w≈11.7 才吃满，即第 12 波起全额。
     const early = Math.min(1, 0.3 + this.wave * 0.06);
     const dmg = Math.max(1, amount * early * (1 - reduction));
 
@@ -4095,6 +4174,46 @@ export class World {
     });
   }
 
+  /** 精英宝箱奖励：回血 + 一件不低于 crateItemTier 的货（照 Brotato 的 Legendary Crate） */
+  private grantCrateReward(l: Loot): void {
+    const ecfg = this.eliteCfg();
+    const p = this.player;
+    const heal = Math.min(l.value, p.maxHp - p.hp);
+    if (heal >= 1) {
+      p.hp += heal;
+      this.floaters.push({
+        x: p.x,
+        y: p.y - p.r - 12,
+        vy: -34,
+        text: `+${Math.round(heal)}`,
+        color: "#7fe0b0",
+        life: 0.9,
+        maxLife: 0.9,
+        size: 18,
+      });
+    }
+    // 从达标品阶的货里随机挑一件：丹药走效果、永久件走 applyItem（与坊市购买同一套口径）
+    const pool = ITEMS.filter((it) => (it.tier ?? 0) >= ecfg.crateItemTier);
+    if (pool.length) {
+      const def = pool[randInt(0, pool.length - 1)];
+      if (def.category === "pill") {
+        this.applyEffect(def.effect ?? {});
+      } else {
+        this.applyItem(def);
+      }
+      this.floaters.push({
+        x: p.x,
+        y: p.y - p.r - 34,
+        vy: -26,
+        text: `宝箱 · ${def.name}`,
+        color: "#e8c877",
+        life: 1.4,
+        maxLife: 1.4,
+        size: 20,
+      });
+    }
+  }
+
   /** 本劫波末能分到几份材料：采灵 × 复利，向下取整，负采灵一律不发 */
   reapNow(): number {
     const base = this.stats.harvesting ?? 0;
@@ -4220,6 +4339,9 @@ export class World {
               size: 18,
             });
           }
+        } else if (l.kind === "crate") {
+          // 精英宝箱：回血 + 一件高阶货（照 Brotato 的 Legendary Crate）
+          this.grantCrateReward(l);
         } else if (l.kind === "gold") {
           // 只有钱的来源：赏银直接进灵石，一分修为都不给
           this.material += l.value;

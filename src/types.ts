@@ -114,6 +114,8 @@ export interface EnemyEntity {
   dirY: number;
   /** 分裂体代数，1 表示已是小体、不再分 */
   gen?: number;
+  /** 精英妖物：每 N 波一次的强制节点，高血量高收益，必掉宝箱 */
+  elite?: boolean;
   /** 定身/眩晕剩余秒数，>0 时不移动不出手 */
   stunT?: number;
   /** 持续真伤：每秒伤害与剩余秒数 */
@@ -128,9 +130,10 @@ export interface EnemyEntity {
  * - mat：材料（打怪掉的绿点），一份同时给经验与金币
  * - gold：只给金币的来源（劫主那些「赏银」），不给经验
  * - fruit：灵果，回血
+ * - crate：精英宝箱，拾取时回血并给一件高阶货（照 Brotato 的 Legendary Crate）
  */
 export interface Loot {
-  kind: "mat" | "gold" | "fruit";
+  kind: "mat" | "gold" | "fruit" | "crate";
   /** 一旦进入吸引半径就永不解锁，玩家跑远也追 */
   lured: boolean;
   /** 剩余寿命（秒）：归零就碎掉，过期前会闪烁 */

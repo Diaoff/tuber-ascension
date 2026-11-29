@@ -99,13 +99,14 @@ const lockedName = s.slots[lock.i];
 console.log("压货后", JSON.stringify({ idx: lock.i, locked: s.locked }));
 
 // 换货：锁定项应保留
+const rerollBefore = s.reroll;
 p2 = toScreen(372 + 104, 588 + 29);
 await page.mouse.click(p2.x, p2.y);
 await page.waitForTimeout(250);
 s = await snap();
 console.log("换货后", JSON.stringify({ reroll: s.reroll, mat: s.mat, keep: s.slots[lock.i], locked: s.locked }));
 if (s.slots[lock.i] !== lockedName) throw new Error("压货未生效（换货后被换掉）");
-if (s.reroll <= 2) throw new Error("换货价格未递增");
+if (s.reroll <= rerollBefore) throw new Error("换货价格未递增");
 
 // 炼化：第一次点只选中，第二次点同一件才卖
 const sellInfo = await page.evaluate(async () => {

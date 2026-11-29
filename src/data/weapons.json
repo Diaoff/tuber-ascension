@@ -785,6 +785,77 @@
         "width": 52
       },
       "desc": "一剑横贯太虚，剑势过处，沿途妖物一并断去。"
+    },
+    {
+      "id": "taiqing_talisman",
+      "name": "太清符",
+      "tier": 5,
+      "class": "talisman",
+      "slots": 2,
+      "tags": [
+        "ranged",
+        "element"
+      ],
+      "damage": 22,
+      "cooldown": 2.4,
+      "range": 420,
+      "critBonus": 8,
+      "element": "thunder",
+      "price": 230,
+      "special": {
+        "type": "rain",
+        "count": 9,
+        "radius": 200,
+        "interval": 0.1
+      },
+      "desc": "焚太清符，九道雷剑自九天垂落，覆压一片。"
+    },
+    {
+      "id": "fumo_bell",
+      "name": "伏魔钟",
+      "tier": 5,
+      "class": "sound",
+      "slots": 2,
+      "tags": [
+        "ranged",
+        "control"
+      ],
+      "damage": 46,
+      "cooldown": 2.6,
+      "range": 150,
+      "critBonus": 0,
+      "element": "none",
+      "price": 215,
+      "special": {
+        "type": "stun",
+        "duration": 1.2,
+        "radius": 170
+      },
+      "desc": "钟鸣一息二，方圆一丈七内的妖物尽数失神。"
+    },
+    {
+      "id": "sunshot_art",
+      "name": "射日诀",
+      "tier": 5,
+      "class": "ranged",
+      "slots": 2,
+      "tags": [
+        "ranged",
+        "heavy"
+      ],
+      "damage": 95,
+      "cooldown": 2.6,
+      "range": 1000,
+      "critBonus": 10,
+      "element": "fire",
+      "price": 250,
+      "special": {
+        "type": "chargeShot",
+        "chargeTime": 1.4,
+        "width": 110,
+        "knockback": 1.8
+      },
+      "desc": "蓄势一息四，一箭射穿全屏，中者尽退。"
     }
   ]
 }

@@ -35,6 +35,13 @@
     {"id": "blood_orb", "name": "血魔珠", "category": "accessory", "tier": 3, "price": 70, "consume": false, "effect": {"damagePct": 25}, "curse": 1, "locks": {"regen": 0}, "desc": "术威暴涨两成半，从此断了回春。", "linked": {"stat": "lifesteal", "of": "maxHp", "per": 50, "value": 1}, "note": "每 50 气血上限 +1 噬灵"},
     {"id": "demon_mirror_item", "name": "心魔镜", "category": "accessory", "tier": 4, "price": 90, "consume": false, "effect": {"luck": 40, "shopGuaranteeTier": 4}, "curse": 2, "desc": "镜中有一张和你一样的脸。坊市必出一件仙品，业障添二。", "special": {"type": "shopGuaranteeTier", "tier": 4}, "note": "坊市必有一件四阶以上的货"},
     {"id": "coin_string", "name": "铜钱串", "category": "accessory", "tier": 2, "price": 30, "consume": false, "effect": {"materialDropPct": 20, "harvesting": -50}, "curse": 0, "desc": "一串旧钱，杀人越货格外来钱，正经采灵反倒荒废。", "special": {"type": "bonusDropChance", "chance": 20}, "note": "击杀 20% 多掉一份材料"},
-    {"id": "whisk", "name": "拂尘", "category": "accessory", "tier": 2, "price": 28, "consume": false, "effect": {"attackSpeed": 15, "crit": -10}, "curse": 0, "desc": "拂尘轻扫，出手极快，可惜不求要害。"}
+    {"id": "whisk", "name": "拂尘", "category": "accessory", "tier": 2, "price": 28, "consume": false, "effect": {"attackSpeed": 15, "crit": -10}, "curse": 0, "desc": "拂尘轻扫，出手极快，可惜不求要害。"},
+    {"id": "xuanwu_armor", "name": "玄武甲", "category": "accessory", "tier": 4, "price": 105, "consume": false, "effect": {"armor": 8, "speedPct": -8}, "curse": 0, "desc": "北冥玄武蜕下的甲片，护体极厚，只是沉得迈不开步。"},
+    {"id": "jiuxiao_mark", "name": "九霄雷纹", "category": "daoMark", "tier": 4, "price": 110, "consume": false, "effect": {"everyNthHit": 3, "thunderDamagePct": 120}, "curse": 0, "desc": "每第三次命中引下一道九霄天雷，雷纹贯通全身。", "special": {"type": "nthHitThunder", "every": 3, "pct": 120}, "note": "每 3 次命中落一道雷（十二成伤害）"},
+    {"id": "bumie_pill", "name": "不灭丹", "category": "pill", "tier": 4, "price": 115, "consume": true, "effect": {"revive": 2}, "curse": 0, "desc": "服下后魂灯常明，本局可再死两次。", "special": {"type": "revive", "count": 2}, "note": "本波阵亡原地还魂两次"},
+    {"id": "taiyi_mark", "name": "太乙救苦符", "category": "daoMark", "tier": 4, "price": 100, "consume": false, "effect": {"healOnKillPct": 6}, "curse": 0, "desc": "每斩一妖，符光替你补一分气血。", "special": {"type": "healOnKill", "pct": 6}, "note": "每次击杀回 6% 气血上限"},
+    {"id": "kunlun_jade", "name": "昆仑玉髓", "category": "daoMark", "tier": 5, "price": 245, "consume": false, "effect": {"damagePct": 28, "maxHpPct": 15}, "curse": 0, "desc": "昆仑山巅的一滴玉髓，服之如受群山之力。"},
+    {"id": "hunyuan_orb", "name": "混元珠", "category": "accessory", "tier": 5, "price": 250, "consume": false, "effect": {"attackSpeed": 30, "damagePct": 12}, "curse": 0, "desc": "混元一气未分之时凝成的一颗珠子，出手如风，力道不减。"},
+    {"id": "sanhua_mark", "name": "三花聚顶纹", "category": "daoMark", "tier": 5, "price": 255, "consume": false, "effect": {"damageToShieldPct": 45, "shieldDuration": 4}, "curse": 0, "desc": "三花聚顶，五气朝元。所受之伤尽数化为护体真元，四息不散。"}
   ]
 }
