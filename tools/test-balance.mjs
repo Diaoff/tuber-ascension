@@ -54,13 +54,13 @@ const run = await page.evaluate(async () => {
   const halfCount = fruits().length;
   const halfRatio = halfCount / 300;
   const halfMissing = 0.5;
-  const expectedChance = 0.28 * Math.min(1, halfMissing * 1.6);
+  const expectedChance = 0.10 * Math.min(1, halfMissing * 1.6);
 
-  // C. 单颗回复量 = 7% 上限，落在 10–26
+  // C. 单颗回复量 = 6% 上限，落在 8–20
   const val = fruits()[0]?.value ?? 0;
-  const expectVal = Math.max(10, Math.min(26, Math.round(hp.maxHp * 0.07)));
+  const expectVal = Math.max(8, Math.min(20, Math.round(hp.maxHp * 0.06)));
 
-  // D. 上限很高时封顶 26
+  // D. 上限很高时封顶 20
   const oldMax = hp.maxHp;
   hp.maxHp = 900;
   hp.hp = 450;
@@ -174,9 +174,9 @@ const run = await page.evaluate(async () => {
 });
 
 ok("满血击杀不掉灵果", run.fullCount === 0, `got ${run.fullCount}`);
-ok("半血掉率 ≈ 0.28×0.8", Math.abs(run.halfRatio - run.expectedChance) < 0.08, `${run.halfRatio.toFixed(3)} vs ${run.expectedChance.toFixed(3)}`);
-ok("单颗回复 = 7% 上限（10–26）", run.val === run.expectVal && run.val >= 10 && run.val <= 26, `${run.val} vs ${run.expectVal}`);
-ok("上限 900 时封顶 26", run.bigVal === 26, `got ${run.bigVal}`);
+ok("半血掉率 ≈ 0.10×0.8", Math.abs(run.halfRatio - run.expectedChance) < 0.08, `${run.halfRatio.toFixed(3)} vs ${run.expectedChance.toFixed(3)}`);
+ok("单颗回复 = 6% 上限（8–20）", run.val === run.expectVal && run.val >= 8 && run.val <= 20, `${run.val} vs ${run.expectVal}`);
+ok("上限 900 时封顶 20", run.bigVal === 20, `got ${run.bigVal}`);
 ok("暴击基线 1.8", Math.abs(run.critT - 1.8) < 1e-6, `${run.critT}`);
 ok("白狐暴伤 3.96", Math.abs(run.critB - 3.96) < 1e-6, `${run.critB}`);
 ok("软上限 100% 全价", Math.abs(run.d100 - 200) < 1e-6, `${run.d100}`);

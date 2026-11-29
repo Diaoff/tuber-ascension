@@ -8,7 +8,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "validate": "python3 tools/validate_data.py",
+    "validate": "python3 tools/validate_data.py || python tools/validate_data.py",
     "sim": "esbuild src/game/world.ts --bundle --format=esm --platform=node --outfile=.sim/world.mjs --log-level=error && node tools/sim.mjs",
     "probe": "esbuild src/game/world.ts --bundle --format=esm --platform=node --outfile=.sim/world.mjs --log-level=error && node tools/probe-stand.mjs",
     "shot": "node tools/shot.mjs"

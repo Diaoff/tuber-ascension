@@ -1,6 +1,6 @@
 {
   "version": "0.1",
-  "note": "tier: 1凡 2灵 3宝 4仙 5道。slots: 占用灵窍数。cooldown 单位秒。damage 为单次结算值。",
+  "note": "标称 DPS = damage / cooldown，按档位带校准：T1 12~16｜T2 16~22｜T3 22~30｜T4 28~38｜T5 38~50。带外的是「不看标称看循环」的四类：阵盘/八卦/蚩尤/九宫/周天（自动眼）、招魂/万魂（召唤继承）、诛仙（剑阵 tick）、星斗（全屏弹幕），它们的强度由 duration/interval/count 决定，damage 只影响单发。",
   "fuseRule": {
     "sameNameSameTier": true,
     "damageScale": 2.2,
@@ -18,7 +18,7 @@
         "melee",
         "fast"
       ],
-      "damage": 8,
+      "damage": 9,
       "cooldown": 0.6,
       "range": 140,
       "critBonus": 0,
@@ -41,7 +41,7 @@
         "melee",
         "fast"
       ],
-      "damage": 9,
+      "damage": 10,
       "cooldown": 0.55,
       "range": 150,
       "critBonus": 8,
@@ -64,7 +64,7 @@
         "melee",
         "fast"
       ],
-      "damage": 10,
+      "damage": 13,
       "cooldown": 1.1,
       "range": 150,
       "critBonus": 5,
@@ -88,7 +88,7 @@
         "melee",
         "heavy"
       ],
-      "damage": 45,
+      "damage": 68,
       "cooldown": 1.6,
       "range": 200,
       "critBonus": 10,
@@ -121,7 +121,7 @@
       "price": 14,
       "special": {
         "type": "knockback",
-        "force": 2.0,
+        "force": 2,
         "radius": 70
       },
       "desc": "练体的笨重石锁，一砸一片，推得妖物倒退。"
@@ -159,7 +159,7 @@
         "melee",
         "fast"
       ],
-      "damage": 6,
+      "damage": 8,
       "cooldown": 0.35,
       "range": 70,
       "critBonus": 3,
@@ -182,7 +182,7 @@
         "melee",
         "support"
       ],
-      "damage": 6,
+      "damage": 8,
       "cooldown": 0.5,
       "range": 80,
       "critBonus": 0,
@@ -204,7 +204,7 @@
         "ranged",
         "element"
       ],
-      "damage": 14,
+      "damage": 16,
       "cooldown": 1.2,
       "range": 300,
       "critBonus": 0,
@@ -228,7 +228,7 @@
         "ranged",
         "element"
       ],
-      "damage": 11,
+      "damage": 15,
       "cooldown": 0.9,
       "range": 320,
       "critBonus": 5,
@@ -251,7 +251,7 @@
         "ranged",
         "element"
       ],
-      "damage": 9,
+      "damage": 12,
       "cooldown": 2.2,
       "range": 340,
       "critBonus": 8,
@@ -276,7 +276,7 @@
         "element",
         "control"
       ],
-      "damage": 26,
+      "damage": 45,
       "cooldown": 2.6,
       "range": 300,
       "critBonus": 5,
@@ -299,7 +299,7 @@
         "ranged",
         "support"
       ],
-      "damage": 6,
+      "damage": 10,
       "cooldown": 0.7,
       "range": 80,
       "critBonus": 0,
@@ -320,7 +320,7 @@
       "tags": [
         "ranged"
       ],
-      "damage": 10,
+      "damage": 14,
       "cooldown": 0.8,
       "range": 380,
       "critBonus": 3,
@@ -342,7 +342,7 @@
         "ranged",
         "control"
       ],
-      "damage": 16,
+      "damage": 34,
       "cooldown": 2.8,
       "range": 130,
       "critBonus": 0,
@@ -366,7 +366,7 @@
         "support"
       ],
       "damage": 8,
-      "cooldown": 3.0,
+      "cooldown": 3,
       "range": 180,
       "critBonus": 0,
       "element": "earth",
@@ -374,8 +374,8 @@
       "special": {
         "type": "turret",
         "duration": 6,
-        "interval": 0.6,
-        "inheritEngineering": 1.0
+        "interval": 0.5,
+        "inheritEngineering": 1
       },
       "desc": "掷出阵盘，落地成眼，自动攻击范围内敌人。"
     },
@@ -385,14 +385,22 @@
       "tier": 2,
       "class": "array",
       "slots": 2,
-      "tags": ["summon", "support"],
-      "damage": 9,
+      "tags": [
+        "summon",
+        "support"
+      ],
+      "damage": 10,
       "cooldown": 3.4,
       "range": 190,
       "critBonus": 0,
       "element": "earth",
       "price": 34,
-      "special": {"type": "turret", "duration": 7, "interval": 0.55, "mirrors": 2},
+      "special": {
+        "type": "turret",
+        "duration": 7,
+        "interval": 0.48,
+        "mirrors": 2
+      },
       "desc": "两仪成阵，一次落两枚阵眼，一攻一守。"
     },
     {
@@ -401,14 +409,23 @@
       "tier": 4,
       "class": "array",
       "slots": 3,
-      "tags": ["summon", "support"],
-      "damage": 13,
+      "tags": [
+        "summon",
+        "support"
+      ],
+      "damage": 16,
       "cooldown": 5.5,
       "range": 220,
       "critBonus": 0,
       "element": "earth",
       "price": 140,
-      "special": {"type": "turret", "duration": 9, "interval": 0.5, "mirrors": 2, "linkRangeBonus": 0.2},
+      "special": {
+        "type": "turret",
+        "duration": 9,
+        "interval": 0.45,
+        "mirrors": 2,
+        "linkRangeBonus": 0.2
+      },
       "desc": "旗立成阵，两枚阵眼同气连枝，射程再延两成。"
     },
     {
@@ -421,8 +438,8 @@
         "summon",
         "support"
       ],
-      "damage": 7,
-      "cooldown": 8.0,
+      "damage": 9,
+      "cooldown": 8,
       "range": 200,
       "critBonus": 0,
       "element": "earth",
@@ -430,7 +447,7 @@
       "special": {
         "type": "turret",
         "duration": 8,
-        "interval": 0.6,
+        "interval": 0.5,
         "mirrors": 3,
         "linkRangeBonus": 0.25
       },
@@ -446,7 +463,7 @@
         "summon",
         "control"
       ],
-      "damage": 6,
+      "damage": 8,
       "cooldown": 15,
       "range": 9999,
       "critBonus": 0,
@@ -469,7 +486,7 @@
       "tags": [
         "summon"
       ],
-      "damage": 8,
+      "damage": 10,
       "cooldown": 8,
       "range": 160,
       "critBonus": 0,
@@ -493,7 +510,7 @@
       "tags": [
         "summon"
       ],
-      "damage": 12,
+      "damage": 16,
       "cooldown": 10,
       "range": 180,
       "critBonus": 0,
@@ -517,7 +534,7 @@
       "tags": [
         "ranged"
       ],
-      "damage": 8,
+      "damage": 9,
       "cooldown": 0.65,
       "range": 350,
       "critBonus": 2,
@@ -538,7 +555,7 @@
       "tags": [
         "ranged"
       ],
-      "damage": 12,
+      "damage": 15,
       "cooldown": 0.85,
       "range": 360,
       "critBonus": 4,
@@ -559,7 +576,7 @@
         "ranged",
         "heavy"
       ],
-      "damage": 50,
+      "damage": 70,
       "cooldown": 2.4,
       "range": 900,
       "critBonus": 10,
@@ -583,7 +600,7 @@
         "ranged",
         "support"
       ],
-      "damage": 8,
+      "damage": 12,
       "cooldown": 0.5,
       "range": 220,
       "critBonus": 0,
@@ -605,7 +622,7 @@
         "ranged",
         "support"
       ],
-      "damage": 5,
+      "damage": 8,
       "cooldown": 0.3,
       "range": 140,
       "critBonus": 0,
@@ -629,7 +646,7 @@
         "melee",
         "fast"
       ],
-      "damage": 10,
+      "damage": 11,
       "cooldown": 0.55,
       "range": 110,
       "critBonus": 6,
@@ -652,7 +669,7 @@
         "melee",
         "fast"
       ],
-      "damage": 5,
+      "damage": 6,
       "cooldown": 0.45,
       "range": 130,
       "critBonus": 0,
@@ -671,7 +688,7 @@
         "melee",
         "fast"
       ],
-      "damage": 14,
+      "damage": 15,
       "cooldown": 0.78,
       "range": 155,
       "critBonus": 6,
@@ -690,7 +707,7 @@
         "melee",
         "fast"
       ],
-      "damage": 24,
+      "damage": 26,
       "cooldown": 0.72,
       "range": 175,
       "critBonus": 12,
@@ -709,7 +726,7 @@
         "melee",
         "fast"
       ],
-      "damage": 12,
+      "damage": 15,
       "cooldown": 0.55,
       "range": 165,
       "critBonus": 6,
@@ -732,7 +749,7 @@
         "melee",
         "fast"
       ],
-      "damage": 18,
+      "damage": 20,
       "cooldown": 0.6,
       "range": 180,
       "critBonus": 8,
@@ -755,7 +772,7 @@
         "melee",
         "heavy"
       ],
-      "damage": 32,
+      "damage": 33,
       "cooldown": 0.7,
       "range": 195,
       "critBonus": 10,

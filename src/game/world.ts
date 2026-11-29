@@ -3699,6 +3699,15 @@ export class World {
 
     if (dist(e.x, e.y, p.x, p.y) < e.r + p.r && p.iframes <= 0) {
       this.damagePlayer(e.damage);
+      // 撞击回收：Brotato 式手感 —— 妖物撞完自己被弹开。
+      // 不加这脚的话，chaser 会掐着 0.6s 无敌帧准时再撞一次，贴脸等于自杀，
+      // 玩家除了「一直跑」没有任何贴身输出窗口。
+      const sx = e.x - p.x;
+      const sy = e.y - p.y;
+      const sl = Math.hypot(sx, sy) || 1;
+      const kick = 190 + e.r * 5;
+      e.kx += (sx / sl) * kick;
+      e.ky += (sy / sl) * kick;
     }
   }
 
@@ -3840,7 +3849,10 @@ export class World {
 
     const armor = this.stats.armor ?? 0;
     const reduction = Math.min(0.8, armor / (armor + 15));
-    const dmg = Math.max(1, amount * (1 - reduction));
+    // 早期伤害系数：Brotato 的波次伤害是「缓起」的，前几波撞一下只是掉层皮，
+    // 否则贴脸一次就掉 7% 血，教学波都能把人撞死。第 8 波起吃满。
+    const early = Math.min(1, 0.3 + this.wave * 0.06);
+    const dmg = Math.max(1, amount * early * (1 - reduction));
 
     // 太极纹护体：盾先接，剩下的才入气血
     const shield = p.shield ?? 0;

@@ -249,6 +249,8 @@ function run() {
     }
     w.update(DT, decide(w));
     t += DT;
+    // IMMORTAL=1：血量常满，用来量「玩家输出曲线」本身，不被死亡截断
+    if (process.env.IMMORTAL) w.player.hp = w.player.maxHp;
 
     const boss = w.enemies.find((e) => e.boss);
     if (boss && boss.hp > 0) {
@@ -267,13 +269,20 @@ function run() {
     }
 
     if (w.wave !== lastWave || w.phase !== lastPhase) {
+      const avgHp = w.enemies.length
+        ? Math.round(w.enemies.reduce((a, e) => a + (e.maxHp || 0), 0) / w.enemies.length)
+        : 0;
       rows.push({
         wave: w.wave,
         phase: lastPhase,
         sec: t - markTime,
         kills: w.kills - markKills,
         hp: Math.round(w.player.hp),
+        maxHp: Math.round(w.player.maxHp),
         dps: w.avgDps,
+        alive: w.enemies.length,
+        avgHp,
+        gear: w.weapons.length,
       });
       markKills = w.kills;
       markTime = t;
@@ -287,12 +296,15 @@ function run() {
 const { w, t, rows, bossLog, bossSeen, bossEnd, bossLow } = run();
 
 console.log(`\n策略 ${MODE} · 道体 ${CHAR} · 劫数 ${w.difficulty}`);
-console.log("波次  阶段   本段秒  击杀  剩余气血  均伤DPS");
+console.log("波次  阶段   本段秒  击杀  气血/上限  场上  均敌血  法宝  均伤DPS");
 for (const r of rows) {
+  if (r.phase !== "wave") continue;
   console.log(
     `${String(r.wave).padStart(4)}  ${r.phase.padEnd(6)} ${r.sec
       .toFixed(1)
-      .padStart(7)} ${String(r.kills).padStart(5)} ${String(r.hp).padStart(9)} ${r.dps
+      .padStart(7)} ${String(r.kills).padStart(5)} ${String(`${r.hp}/${r.maxHp}`).padStart(10)} ${String(
+      r.alive ?? 0,
+    ).padStart(4)} ${String(r.avgHp ?? 0).padStart(6)} ${String(r.gear ?? 0).padStart(4)} ${r.dps
       .toFixed(1)
       .padStart(8)}`,
   );

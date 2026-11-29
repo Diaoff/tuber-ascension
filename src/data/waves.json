@@ -1,12 +1,12 @@
 {
   "version": "0.1",
-  "note": "spawnBudget 为本波总刷怪预算（真实出怪速率 = 预算/时长），interval 只是批次粒度。pool 权重按百分比归一。boss 非空即劫主波。M3 调整：世界放大到 2400×1350 后改环生成；敌人成长 hpGrowthPerWave 0.14→0.11、数量前 6 波 ×1.5 其后 ×2.0，走「数量翻倍、单体更脆」的路线。",
+  "note": "spawnBudget 为本波总刷怪预算（真实出怪速率 = 预算/时长），interval 只是批次粒度。pool 权重按百分比归一。boss 非空即劫主波。M3 调整：世界放大到 2400×1350 后改环生成。M16 重定：按 Brotato「量多、单体碎」的骨架整体抬高预算约 35%，批次间隔同步收紧 18%，同屏密度上去了，单体血量反而下调。",
   "waves": [
     {
       "wave": 1,
       "duration": 20,
-      "spawnBudget": 10,
-      "interval": 1.12,
+      "spawnBudget": 14,
+      "interval": 0.92,
       "pool": {
         "fox_spirit": 100
       },
@@ -16,8 +16,8 @@
     {
       "wave": 2,
       "duration": 20,
-      "spawnBudget": 13,
-      "interval": 0.98,
+      "spawnBudget": 18,
+      "interval": 0.8,
       "pool": {
         "fox_spirit": 70,
         "mountain_imp": 20,
@@ -28,8 +28,8 @@
     {
       "wave": 3,
       "duration": 20,
-      "spawnBudget": 18,
-      "interval": 0.84,
+      "spawnBudget": 24,
+      "interval": 0.69,
       "pool": {
         "fox_spirit": 60,
         "mountain_imp": 25,
@@ -40,8 +40,8 @@
     {
       "wave": 4,
       "duration": 20,
-      "spawnBudget": 24,
-      "interval": 0.77,
+      "spawnBudget": 32,
+      "interval": 0.63,
       "pool": {
         "fox_spirit": 55,
         "mountain_imp": 30,
@@ -52,8 +52,8 @@
     {
       "wave": 5,
       "duration": 30,
-      "spawnBudget": 22,
-      "interval": 0.84,
+      "spawnBudget": 30,
+      "interval": 0.69,
       "pool": {
         "fox_spirit": 50,
         "mountain_imp": 30,
@@ -65,8 +65,8 @@
     {
       "wave": 6,
       "duration": 25,
-      "spawnBudget": 30,
-      "interval": 0.7,
+      "spawnBudget": 42,
+      "interval": 0.57,
       "pool": {
         "fox_spirit": 40,
         "mountain_imp": 25,
@@ -79,8 +79,8 @@
     {
       "wave": 7,
       "duration": 25,
-      "spawnBudget": 46,
-      "interval": 0.66,
+      "spawnBudget": 62,
+      "interval": 0.54,
       "pool": {
         "fox_spirit": 35,
         "mountain_imp": 25,
@@ -94,8 +94,8 @@
     {
       "wave": 8,
       "duration": 25,
-      "spawnBudget": 54,
-      "interval": 0.63,
+      "spawnBudget": 76,
+      "interval": 0.52,
       "pool": {
         "fox_spirit": 30,
         "mountain_imp": 20,
@@ -109,8 +109,8 @@
     {
       "wave": 9,
       "duration": 25,
-      "spawnBudget": 60,
-      "interval": 0.59,
+      "spawnBudget": 84,
+      "interval": 0.48,
       "pool": {
         "fox_spirit": 25,
         "mountain_imp": 20,
@@ -125,8 +125,8 @@
     {
       "wave": 10,
       "duration": 40,
-      "spawnBudget": 38,
-      "interval": 0.63,
+      "spawnBudget": 52,
+      "interval": 0.52,
       "pool": {
         "fox_spirit": 25,
         "mountain_imp": 20,
@@ -141,8 +141,8 @@
     {
       "wave": 11,
       "duration": 30,
-      "spawnBudget": 70,
-      "interval": 0.56,
+      "spawnBudget": 96,
+      "interval": 0.46,
       "pool": {
         "fox_spirit": 15,
         "mountain_imp": 15,
@@ -157,8 +157,8 @@
     {
       "wave": 12,
       "duration": 30,
-      "spawnBudget": 76,
-      "interval": 0.55,
+      "spawnBudget": 106,
+      "interval": 0.45,
       "pool": {
         "fox_spirit": 12,
         "mountain_imp": 12,
@@ -174,8 +174,8 @@
     {
       "wave": 13,
       "duration": 30,
-      "spawnBudget": 84,
-      "interval": 0.52,
+      "spawnBudget": 116,
+      "interval": 0.43,
       "pool": {
         "mountain_imp": 12,
         "scorpion": 12,
@@ -191,8 +191,8 @@
     {
       "wave": 14,
       "duration": 30,
-      "spawnBudget": 92,
-      "interval": 0.5,
+      "spawnBudget": 126,
+      "interval": 0.41,
       "pool": {
         "mountain_imp": 10,
         "scorpion": 10,
@@ -207,8 +207,8 @@
     {
       "wave": 15,
       "duration": 45,
-      "spawnBudget": 58,
-      "interval": 0.56,
+      "spawnBudget": 78,
+      "interval": 0.46,
       "pool": {
         "corpse_puppet": 15,
         "centipede": 15,
@@ -223,8 +223,8 @@
     {
       "wave": 16,
       "duration": 35,
-      "spawnBudget": 100,
-      "interval": 0.49,
+      "spawnBudget": 180,
+      "interval": 0.4,
       "pool": {
         "corpse_puppet": 12,
         "flying_head": 18,
@@ -239,8 +239,8 @@
     {
       "wave": 17,
       "duration": 35,
-      "spawnBudget": 110,
-      "interval": 0.48,
+      "spawnBudget": 194,
+      "interval": 0.39,
       "pool": {
         "corpse_puppet": 10,
         "flying_head": 18,
@@ -254,8 +254,8 @@
     {
       "wave": 18,
       "duration": 35,
-      "spawnBudget": 120,
-      "interval": 0.45,
+      "spawnBudget": 190,
+      "interval": 0.37,
       "pool": {
         "flying_head": 20,
         "evil_cultivator": 20,
@@ -269,8 +269,8 @@
     {
       "wave": 19,
       "duration": 35,
-      "spawnBudget": 130,
-      "interval": 0.43,
+      "spawnBudget": 202,
+      "interval": 0.35,
       "pool": {
         "flying_head": 20,
         "evil_cultivator": 18,
@@ -284,8 +284,8 @@
     {
       "wave": 20,
       "duration": 90,
-      "spawnBudget": 48,
-      "interval": 1.4,
+      "spawnBudget": 70,
+      "interval": 1.15,
       "continuous": true,
       "pool": {
         "flying_head": 20,

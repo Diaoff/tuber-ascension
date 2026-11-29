@@ -26,8 +26,8 @@
     "lifestealAscended": 0.14,
     "dodge": 0.6,
     "armorReduction": 0.8,
-    "crit": 1.0,
-    "attackSpeedBonus": 2.0
+    "crit": 1,
+    "attackSpeedBonus": 2
   },
   "formulas": {
     "armor": {
@@ -48,7 +48,7 @@
     },
     "attackCooldown": "cooldown / (1 + attackSpeed)，下限 0.08s",
     "moveSpeed": "speed * (1 + 0.01 * speedBonusPct) px/s",
-    "regenTick": 1.0
+    "regenTick": 1
   },
   "elementCounter": {
     "cycle": [
@@ -61,13 +61,13 @@
     "rule": "key 克 next：金克木、木克土、土克水、水克火、火克金"
   },
   "enemy": {
-    "hpBase": 26,
-    "hpGrowthPerWave": 0.14,
-    "dmgGrowthPerWave": 0.05,
+    "hpBase": 18,
+    "hpGrowthPerWave": 0.115,
+    "dmgGrowthPerWave": 0.09,
     "countBase": 8,
     "countGrowthPerWave": 0.11,
-    "contactDamageBase": 8,
-    "knockbackResist": 1.0,
+    "contactDamageBase": 6,
+    "knockbackResist": 1,
     "difficulty": {
       "hpPerLevel": 0.35,
       "countPerLevel": 0.25,
@@ -78,22 +78,22 @@
   },
   "drop": {
     "materialPerKill": 1,
-    "materialPerWaveClear": 6,
-    "waveClearPerWave": 1.5,
+    "materialPerWaveClear": 9,
+    "waveClearPerWave": 2,
     "harvestSettle": "waveClearMaterial * (1 + harvesting/100)",
     "earlyFinishBonusPer10s": 4,
     "healFruit": {
-      "chance": 0.28,
+      "chance": 0.1,
       "luckPerPoint": 0.0005,
-      "pctOfMaxHp": 0.07,
-      "min": 10,
-      "max": 26,
+      "pctOfMaxHp": 0.06,
+      "min": 8,
+      "max": 20,
       "missingHpScaling": true
     }
   },
   "level": {
     "xpOffset": 4,
-    "hpPerLevel": 1,
+    "hpPerLevel": 4,
     "maxLevel": 30
   },
   "loot": {

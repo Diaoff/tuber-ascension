@@ -127,7 +127,12 @@ console.log("点合璧后", JSON.stringify({ list, used: st.used, tip: st.tip, s
 if (list.length !== 1) throw new Error("点合璧后应只剩一件");
 if (list[0].tier !== 2) throw new Error("品阶应升到灵品：" + list[0].tier);
 if (!list[0].name.includes("灵品")) throw new Error("产物名没带品阶：" + list[0].name);
-if (list[0].dmg !== Math.round(8 * 2.2)) throw new Error("伤害倍率不对：" + list[0].dmg);
+// 伤害倍率按数据算，不写死基数（数值重设时不用再回来改测试）
+const baseDmg = await page.evaluate(async () => {
+  const { WEAPONS } = await import("/src/config.ts");
+  return WEAPONS.find((x) => x.id === "peach_sword").damage;
+});
+if (list[0].dmg !== Math.round(baseDmg * 2.2)) throw new Error("伤害倍率不对：" + list[0].dmg + " vs " + Math.round(baseDmg * 2.2));
 if (list[0].slot !== 1) throw new Error("占窍被改了");
 if (st.used !== 1) throw new Error(`合璧占窍应回到 1，实际 ${st.used}`);
 if (!/合璧/.test(st.tip)) throw new Error("合璧没给提示：" + st.tip);
