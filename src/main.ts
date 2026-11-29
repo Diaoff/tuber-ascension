@@ -337,6 +337,12 @@ const loop = createLoop(
       // 第一行是 "Error: msg"，第二行才是「哪个函数」，去掉前导 "at " 和 vite 的时间戳尾巴
       lastErrSite = (frames[1] || "").trim().replace(/^at\s+/, "").replace(/[?#]t=\d+/, "").slice(0, 120);
       console.error("[render]", err);
+      // 留一份完整栈给排障脚本（红条只放得下消息和一行位置）
+      (window as unknown as { __lastRenderErr?: unknown }).__lastRenderErr = {
+        msg: lastErr,
+        site: lastErrSite,
+        stack: frames.join("\n").slice(0, 2000),
+      };
     }
     drawErrorBar();
   },

@@ -64,7 +64,7 @@ function radialGrad(
 ): CanvasGradient {
   const rr0 = Math.max(0, fin(r0));
   const rr1 = Math.max(0.01, fin(r1));
-  return radialGrad(ctx, fin(x0), fin(y0), Math.min(rr0, rr1), fin(x1), fin(y1), rr1);
+  return ctx.createRadialGradient(fin(x0), fin(y0), Math.min(rr0, rr1), fin(x1), fin(y1), rr1);
 }
 function linearGrad(
   ctx: CanvasRenderingContext2D,
@@ -73,7 +73,7 @@ function linearGrad(
   x1: number,
   y1: number,
 ): CanvasGradient {
-  return linearGrad(ctx, fin(x0), fin(y0), fin(x1), fin(y1));
+  return ctx.createLinearGradient(fin(x0), fin(y0), fin(x1), fin(y1));
 }
 
 export function drawWorld(
