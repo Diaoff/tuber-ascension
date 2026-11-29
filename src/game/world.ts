@@ -179,8 +179,8 @@ export function xpNeeded(level: number): number {
 
 /** 劫主出场延迟（秒）：先清一波小妖再压上来 */
 const BOSS_INTRO_DELAY = 8;
-/** 劫主锁波：倒计时走完后仍有这么多秒可斩首，期满遁走 */
-const BOSS_GATE_LIMIT = 60;
+/** 劫主锁波：倒计时走完后仍有这么多秒可斩首，期满遁走（balance.bossGate.limit，缺省 60） */
+const BOSS_GATE_LIMIT = (): number => (BALANCE as any).bossGate?.limit ?? 60;
 /** 劫主突进节奏：每 7.2 秒贴一次身，持续 1.8 秒。原来它永久停在 95~130px，
  *  玩家站着不动就能和它对射半小时——这就是「白骨道人被站撸」。 */
 const LUNGE_CYCLE = 7.2;
@@ -1578,13 +1578,13 @@ export class World {
       if (bossAlive) {
         if (!this.gateStarted) {
           this.gateStarted = true;
-          this.gateLeft = BOSS_GATE_LIMIT;
+          this.gateLeft = BOSS_GATE_LIMIT();
           this.shake = Math.max(this.shake, 8);
           this.floaters.push({
             x: this.player.x,
             y: this.player.y - 74,
             vy: -18,
-            text: `劫主未除 · 限 ${BOSS_GATE_LIMIT} 秒斩首`,
+            text: `劫主未除 · 限 ${this.gateLeft} 秒斩首`,
             color: "#f0a58a",
             life: 2.2,
             maxLife: 2.2,

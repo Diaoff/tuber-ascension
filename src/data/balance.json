@@ -74,6 +74,10 @@
       "lootPerLevel": 0.08
     }
   },
+  "bossGate": {
+    "note": "劫主锁波斩首窗口（秒）：计时归零且劫主在场时开启，期满劫主遁走只给三成劫赏，第 20 劫遁走判负。窗口按「血厚 1.4–3.1 倍 + 频繁被打断输出」的常规玩家击杀时间反推，留失误余量。",
+    "limit": 60
+  },
   "elite": {
     "note": "精英节点（照 Brotato 的精英设计）：每 N 波一次强制精英，作为「可控的高风险高收益节点」。早出生的精英有血量折扣（防早期堵死路线），必掉宝箱（回血 + 一件高阶货）。取代原先的概率精英（eliteBase/elitePerLevel 已废弃）。",
     "everyNWaves": 3,
@@ -145,6 +149,24 @@
     "slotsBase": 4,
     "slotsMax": 6,
     "lockMax": 2,
+    "starterPool": {
+      "note": "无限制道体（如土灵子）前 starterLastWave 劫锁定的六件法宝池：覆盖近战/远程/范围/召唤四类，保证开局可复现。灵弓（T1/range 350）换成了竹叶剑——开局池里只留火符一把长射程，否则第一劫就必然拿到「远远点射」的解法。starterItemMaxTier 是同期商品品阶上限。",
+      "weaponIds": [
+        "peach_sword",
+        "fire_talisman",
+        "bamboo_sword",
+        "bronze_bell",
+        "stone_lock",
+        "soul_banner"
+      ],
+      "starterLastWave": 2,
+      "starterItemMaxTier": 2
+    },
+    "rangedGate": {
+      "note": "长射程远程的上架门槛（M17g）：抽到 range ≥ rangeMin 的远程时，以 swapChance 概率换成同池短手货——三劫后玩家普遍 300+ 射程而劫主只在 112px 悬停，不设门槛等于白送射程。短手池为空则跳过，远程专精道体不受影响。",
+      "rangeMin": 250,
+      "swapChance": 0.45
+    },
     "composition": {
       "weapon": 0.55,
       "pill": 0.12,

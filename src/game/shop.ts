@@ -3,9 +3,10 @@ import type { CurseDeal, ItemDef, ShopGood, ShopState } from "../types";
 import { next } from "../core/util";
 
 /** M1 只开放这批法宝，覆盖近战/远程/范围/召唤四类。
- *  灵弓（T1 / range 350）换成了竹叶剑：前两劫只给一把长射程（火符），
- *  否则开局六件池里两把 300+ 射程，玩家几乎必然在第一劫就拿到「远远点射」的解法。 */
-export const M1_WEAPON_IDS = [
+ *  池子与期限收在 `balance.shop.starterPool`（weaponIds / starterLastWave），
+ *  这里只是运行时读取 + 兜底，保证没配数据时行为不变。 */
+const STARTER_POOL = (BALANCE.shop as any)?.starterPool ?? {};
+const M1_WEAPON_IDS: string[] = STARTER_POOL.weaponIds ?? [
   "peach_sword",
   "fire_talisman",
   "bamboo_sword",
@@ -13,6 +14,9 @@ export const M1_WEAPON_IDS = [
   "stone_lock",
   "soul_banner",
 ];
+const STARTER_LAST_WAVE: number = STARTER_POOL.starterLastWave ?? 2;
+const RANGED_GATE_RANGE_MIN: number = (BALANCE.shop as any)?.rangedGate?.rangeMin ?? 250;
+const RANGED_GATE_SWAP_CHANCE: number = (BALANCE.shop as any)?.rangedGate?.swapChance ?? 0.45;
 
 /**
  * 业障池：黑市货永久带的负词条。数值 = base × 品阶，所以道品的黑市货便宜得离谱，
@@ -28,7 +32,7 @@ const CURSE_POOL: { id: string; name: string; desc: string; stat: string; base: 
 ];
 
 /** M1 商品只到二阶 */
-const ITEM_MAX_TIER = 2;
+const ITEM_MAX_TIER: number = STARTER_POOL.starterItemMaxTier ?? 2;
 
 function clamp(n: number, lo: number, hi: number): number {
   return Math.max(lo, Math.min(hi, n));
@@ -164,7 +168,7 @@ export function availableWeapons(classes: string[] | null, wave: number): string
   // 下限比上限更要紧：不留下限的话第 15 劫还在出竹叶剑（7 伤害），四个货位能废掉三个
   const floor = wave <= 5 ? 1 : wave <= 9 ? 2 : wave <= 13 ? 3 : 4;
   if (!classes || classes.length === 0) {
-    if (wave <= 2) return M1_WEAPON_IDS;
+    if (wave <= STARTER_LAST_WAVE) return M1_WEAPON_IDS;
     return WEAPONS.filter((w) => w.tier >= floor && w.tier <= cap).map((w) => w.id);
   }
   return WEAPONS.filter((w) => classes.includes(w.class) && w.tier >= floor && w.tier <= cap).map(
@@ -195,10 +199,15 @@ function pickGood(
       // 而劫主只在 112px 悬停，等于站着不动就能把它点死。这里给它们一条上架门槛：
       // 抽到长射程远程时 45% 概率换成同池的短手货，让「拿到远程」不是一个必然发生的事。
       const def = WEAPONS.find((w) => w.id === id);
-      if (def && def.tags.includes("ranged") && def.range >= 250 && next() < 0.45) {
+      if (
+        def &&
+        def.tags.includes("ranged") &&
+        def.range >= RANGED_GATE_RANGE_MIN &&
+        next() < RANGED_GATE_SWAP_CHANCE
+      ) {
         const shortPool = pool.filter((pid) => {
           const d = WEAPONS.find((w) => w.id === pid);
-          return d && !(d.tags.includes("ranged") && d.range >= 250);
+          return d && !(d.tags.includes("ranged") && d.range >= RANGED_GATE_RANGE_MIN);
         });
         if (shortPool.length) {
           const sid = pickWeaponId(shortPool, wave) ?? shortPool[Math.floor(next() * shortPool.length)]!;

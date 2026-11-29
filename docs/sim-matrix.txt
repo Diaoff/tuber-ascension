@@ -1,0 +1,35 @@
+
+char       strat  win avgDeathWave d10
+----       -----  --- ------------ ---
+tulingzi   kite     6        10.00   2
+tulingzi   engage   7         5.00   0
+tulingzi   mixed    6         5.00   0
+qingshuang kite     2        12.70   0
+qingshuang engage   7         5.00   0
+qingshuang mixed    5         7.70   0
+yaolao     kite     1         6.60   1
+yaolao     engage   1         4.40   0
+yaolao     mixed    2         7.00   0
+zhusha     kite     3        10.40   0
+zhusha     engage   3         4.80   1
+zhusha     mixed    7        13.00   0
+tieniu     kite     6         9.00   0
+tieniu     engage   7         5.00   0
+tieniu     mixed    5         5.00   0
+zixiao     kite     5        10.70   0
+zixiao     engage   4         5.00   0
+zixiao     mixed    7        10.00   1
+mengpo     kite     0         5.00   0
+mengpo     engage   3         4.80   0
+mengpo     mixed    2         5.00   0
+wuxu       kite     2         4.50   0
+wuxu       engage   0         2.00   0
+wuxu       mixed    0         2.20   0
+baihu      kite     2         6.20   0
+baihu      engage   0         5.50   0
+baihu      mixed    0         6.00   0
+zhuge      kite     6        13.50   0
+zhuge      engage   4        11.00   0
+zhuge      mixed    4        11.00   0
+
+
