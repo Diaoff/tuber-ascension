@@ -16,6 +16,9 @@ import {
 } from "../config";
 import type { BossMove, CharacterDef, EnemyDef, InsightDef, WaveDef, WeaponDef } from "../config";
 import { clamp, dist, pickWeighted, rand, randInt } from "../core/util";
+
+/** 随机源开关转出去给无头仿真用（tools/sim.mjs 按 SIM_SEED 注入种子随机） */
+export { setRng } from "../core/util";
 import { EventBus } from "./events";
 import { availableWeapons, createShop, fillShop, shopSlotCount } from "./shop";
 import {
@@ -169,6 +172,12 @@ export function xpNeeded(level: number): number {
 const BOSS_INTRO_DELAY = 8;
 /** 劫主锁波：倒计时走完后仍有这么多秒可斩首，期满遁走 */
 const BOSS_GATE_LIMIT = 30;
+/** 阵眼（阵盘/八卦阵/九宫阵/蚩尤旗）与召唤物（招魂幡/万魂幡）都属「静态件」：
+ *  伤害取自法宝面板、不随波次变，又不会像玩家那样买装滚雪球，中后期必然掉队。
+ *  所以给它们一条与敌人血量同阶的成长线，参数放在 balance.json 的 staticGear，方便一起调。
+ *  取 0.06 / 0.07：比血量成长 0.115 慢，差额由 engineering、攻速、多枚叠加补回来。 */
+const turretWaveGain = (): number => BALANCE.staticGear?.turretWaveGain ?? 0.06;
+const summonWaveGain = (): number => BALANCE.staticGear?.summonWaveGain ?? 0.07;
 
 export interface Burst {
   x: number;
@@ -709,7 +718,7 @@ export class World {
   private grantRandomPerWave(): void {
     if (!this.hasRule("random_per_wave")) return;
     const free = this.slotLimit - this.usedSlots;
-    if (free > 0 && Math.random() < 0.5) {
+    if (free > 0 && rand() < 0.5) {
       const pool = availableWeapons(this.allowedClasses, this.wave);
       if (pool.length) {
         const def = weaponById(pool[randInt(0, pool.length - 1)]);
@@ -1316,7 +1325,7 @@ export class World {
     this.material -= cost;
     const rolls = (inst.affix?.rolls ?? 0) + 1;
     const pick = AFFIX_POOL[randInt(0, AFFIX_POOL.length - 1)];
-    const value = Math.round(pick.base * inst.tier * (0.8 + Math.random() * 0.4) * 2) / 2;
+    const value = Math.round(pick.base * inst.tier * (0.8 + rand() * 0.4) * 2) / 2;
     inst.affix = { id: pick.id, name: pick.name, stat: pick.stat, value, rolls };
     this.recomputeStats();
     this.setTip(
@@ -1709,7 +1718,7 @@ export class World {
 
   private rollCrit(def: WeaponDef): boolean {
     const chance = (this.stats.crit ?? 0) + def.critBonus;
-    return Math.random() * 100 < chance;
+    return rand() * 100 < chance;
   }
 
   private meleeStrike(def: WeaponDef, target: EnemyEntity, aoe: boolean): void {
@@ -2372,7 +2381,7 @@ export class World {
 
     for (let i = 0; i < count; i++) {
       const a = rand(0, Math.PI * 2);
-      const rr = Math.sqrt(Math.random()) * radius;
+      const rr = Math.sqrt(rand()) * radius;
       this.rains.push({
         x: clamp(target.x + Math.cos(a) * rr, 10, WORLD_W - 10),
         y: clamp(target.y + Math.sin(a) * rr, 10, WORLD_H - 10),
@@ -2465,11 +2474,14 @@ export class World {
     // 九宫阵：一次成阵的几枚互为犄角，射程 +25%（最多叠两枚的加成）
     const range = baseRange * (1 + link * Math.min(2, mirrors - 1));
     // 只作用于阵眼，不影响玩家手上的法宝
+    // 阵眼是「静态件」：伤害直接取法宝面板 damage，不会像玩家那样买装滚雪球，
+    // 所以自带一条与敌人血量同阶的成长线（balance.staticGear.turretWaveGain），否则到 w10 之后必然掉队
     const dmg =
       def.damage *
       this.pctMul(this.stats.damagePct) *
       (1 + eng / 100) *
-      mastery;
+      mastery *
+      (1 + turretWaveGain() * Math.max(0, this.wave - 1));
 
     // 阵师单款不再受 mirrors 限制，但一次仍只落一枚，靠三次五息慢慢铺满
     const roomTotal = totalCap > 0 ? totalCap - this.turrets.length : mirrors;
@@ -2533,7 +2545,7 @@ export class World {
   private turretShot(t: Turret, target: EnemyEntity): void {
     const ang = Math.atan2(target.y - t.y, target.x - t.x);
     const speed = 520;
-    const crit = Math.random() * 100 < (this.stats.crit ?? 0) + t.critBonus;
+    const crit = rand() * 100 < (this.stats.crit ?? 0) + t.critBonus;
     const dmg = t.damage * (crit ? this.critMultiplier() : 1);
     this.projectiles.push({
       kind: "bullet",
@@ -2599,7 +2611,7 @@ export class World {
     const camT = this.cam.y;
     const speed = 560;
     for (let i = 0; i < b.count; i++) {
-      const side = Math.random();
+      const side = rand();
       let x: number;
       let y: number;
       if (side < 0.45) {
@@ -2618,7 +2630,7 @@ export class World {
       const tx = camL + rand(60, VIEW_W - 60);
       const ty = camT + rand(60, VIEW_H - 60);
       const ang = Math.atan2(ty - y, tx - x);
-      const crit = Math.random() * 100 < (this.stats.crit ?? 0) + b.critBonus;
+      const crit = rand() * 100 < (this.stats.crit ?? 0) + b.critBonus;
       this.projectiles.push({
         kind: "bullet",
         x,
@@ -2650,7 +2662,11 @@ export class World {
     // 上限按「这一件法宝自己」算：两把招魂幡各招一只，而不是第二把抢不到名额
     if (this.minions.filter((m) => (m.owner ?? 0) === owner).length >= maxAlive) return;
     const inherit = def.special?.inherit ?? 0.3;
-    const atk = (6 + 20 * inherit) * (1 + (this.stats.engineering ?? 0) / 100);
+    // 召唤物同理：静态 atk 跟不上敌人血量成长，按波次补一条成长线
+    const atk =
+      (6 + 20 * inherit) *
+      (1 + (this.stats.engineering ?? 0) / 100) *
+      (1 + summonWaveGain() * Math.max(0, this.wave - 1));
 
     const born = this.minions.filter((m) => (m.owner ?? 0) === owner).length;
     const slot = owner * 1.9 + born * 1.15 - 0.6;
@@ -2994,7 +3010,7 @@ export class World {
     // 缺的血越多，掉得越勤：满血时一颗都不掉（地上不会铺满果子），残血时才有救济
     const missing = hf.missingHpScaling ? 1 - this.player.hp / this.player.maxHp : 1;
     const fruitChance = ((hf.chance + (this.stats.luck ?? 0) * hf.luckPerPoint) * Math.min(1, missing * 1.6));
-    if (Math.random() < fruitChance) {
+    if (rand() < fruitChance) {
       this.loots.push({
         kind: "fruit",
         lured: false,
@@ -3376,7 +3392,7 @@ export class World {
   ): void {
     for (let i = 0; i < count; i++) {
       const a = rand(0, Math.PI * 2);
-      const rr = Math.sqrt(Math.random()) * 190;
+      const rr = Math.sqrt(rand()) * 190;
       this.bossHazard(
         clamp(cx + Math.cos(a) * rr, 40, WORLD_W - 40),
         clamp(cy + Math.sin(a) * rr, 40, WORLD_H - 40),
@@ -3829,7 +3845,7 @@ export class World {
 
     // 遁光：整次伤害直接闪掉
     const dodgeChance = Math.min(0.6, (this.stats.dodge ?? 0) / 100);
-    if (dodgeChance > 0 && Math.random() < dodgeChance) {
+    if (dodgeChance > 0 && rand() < dodgeChance) {
       p.iframes = Math.max(p.iframes, 0.18);
       if (this.itemFlags.afterimageOnDodge) {
         this.decoy = { x: p.x, y: p.y, t: this.itemFlags.tauntDuration ?? 1 };

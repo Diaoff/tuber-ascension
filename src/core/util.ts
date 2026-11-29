@@ -3,10 +3,19 @@ export const TAU = Math.PI * 2;
 export const clamp = (v: number, lo: number, hi: number): number =>
   v < lo ? lo : v > hi ? hi : v;
 
-export const rand = (lo = 0, hi = 1): number => lo + Math.random() * (hi - lo);
+// 全局随机源。默认 Math.random；无头仿真用 setRng 注入可复现的种子随机，
+// 否则同一份数值跑两次结果能差十几个波次，平衡就没法对比。
+let RNG: () => number = Math.random;
+
+/** 替换随机源（传 Math.random 即恢复默认） */
+export function setRng(fn: () => number): void {
+  RNG = fn;
+}
+
+export const rand = (lo = 0, hi = 1): number => lo + RNG() * (hi - lo);
 
 export const randInt = (lo: number, hi: number): number =>
-  Math.floor(lo + Math.random() * (hi - lo + 1));
+  Math.floor(lo + RNG() * (hi - lo + 1));
 
 export const dist = (ax: number, ay: number, bx: number, by: number): number =>
   Math.hypot(ax - bx, ay - by);

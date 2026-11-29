@@ -76,6 +76,11 @@
       "lootPerLevel": 0.08
     }
   },
+  "staticGear": {
+    "note": "阵眼与召唤物是「静态件」：伤害取自法宝面板或不随波次变，不会像玩家那样买装滚雪球。给它们一条与敌人血量同阶的成长线，否则 w10 之后必然掉队（M17b）。取 0.06 左右比血量成长 0.115 略慢，靠 engineering / 攻速 / 多枚叠加补回来。",
+    "turretWaveGain": 0.06,
+    "summonWaveGain": 0.07
+  },
   "drop": {
     "materialPerKill": 1,
     "materialPerWaveClear": 9,
